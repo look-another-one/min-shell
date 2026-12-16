@@ -560,7 +560,7 @@ impl NetMan {
             }
             View::Share { ssid, password, width, dark } => {
                 let cell = (169 / width).max(1) as f32;
-                let qr = col().p(px(20.)).bg(rgb(0xffffff)).rounded(px(5.)).children(dark.chunks(*width).map(|line| {
+                let qr = col().p(px(20.)).bg(rgb(0xffffff)).children(dark.chunks(*width).map(|line| {
                     row().children(line.chunk_by(|a, b| a == b).map(|run| {
                         div().w(px(cell * run.len() as f32)).h(px(cell)).when(run[0], |d| d.bg(rgb(BG)))
                     }))

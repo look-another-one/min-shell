@@ -98,7 +98,6 @@ impl Launcher {
                 .items_center()
                 .gap(px(9.))
                 .px(px(9.))
-                .rounded(px(0.))
                 .border_1()
                 .border_color(if on { rgb(0x536a52) } else { rgb(0x191d20) })
                 .when(on, |d| d.bg(rgb(0x29382c)))
@@ -114,7 +113,6 @@ impl Launcher {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(0.))
                         .bg(if on { rgb(0x354638) } else { rgb(0x252c30) })
                         .when(is_calc, |d| d.text_color(rgb(0xa7d98c)).child("="))
                         .children(icon.map(|p| img(p).size(px(22.)))),
@@ -166,7 +164,6 @@ impl Render for Launcher {
                     .flex()
                     .items_center()
                     .gap(px(9.))
-                    .rounded(px(0.))
                     .border_1()
                     .border_color(rgb(0x353f43))
                     .bg(rgb(0x15191b))
@@ -210,7 +207,6 @@ impl Render for Launcher {
             .bg(rgb(0x191d20))
             .border_1()
             .border_color(rgb(0x3a4448))
-            .rounded(px(0.))
             .child(search)
             .child(
                 div()
@@ -253,7 +249,7 @@ pub fn open(apps: Arc<Vec<apps::App>>, cx: &mut App) -> Task<Result<WindowHandle
         titlebar: None,
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: point(px(0.), px(0.)),
-            size: Size::new(px(306.), px(430.)),
+            size: Size::new(px(380.), px(540.)),
         })),
         app_id: Some("launcher".into()),
         window_background: WindowBackgroundAppearance::Transparent,

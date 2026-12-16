@@ -15,7 +15,7 @@ pub fn open(cx: &mut App) -> Task<Result<WindowHandle<ui::NetMan>>> {
         window_background: WindowBackgroundAppearance::Transparent,
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: point(px(0.), px(0.)),
-            size: size(px(728.), px(502.)),
+            size: size(px(880.), px(620.)),
         })),
         // no anchor = centred
         kind: WindowKind::LayerShell(LayerShellOptions {

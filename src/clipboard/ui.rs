@@ -8,7 +8,6 @@ const TEXT: u32 = 0xe8eaea;
 const MUTED: u32 = 0x8c9496;
 const SEL: u32 = 0x28362a;
 const ACCENT: u32 = 0xb5e08a;
-const ROWS: usize = 7;
 
 pub struct History {
     items: Vec<Item>,
@@ -17,6 +16,7 @@ pub struct History {
     selected: usize,
     confirm: bool,
     searching: bool,
+    scroll: ScrollHandle,
     focus: FocusHandle,
 }
 
@@ -61,14 +61,16 @@ impl History {
         self.confirm = !self.confirm;
     }
 
-    fn tab(&mut self, by: usize) {
-        self.filter = (self.filter + by) % 3;
-        self.selected = 0;
-    }
-
     fn step(&mut self, down: bool) {
         let last = self.visible().len().saturating_sub(1);
         self.selected = if down { (self.selected + 1).min(last) } else { self.selected.saturating_sub(1) };
+        self.scroll.scroll_to_item(self.selected);
+    }
+
+    fn tab(&mut self, by: usize) {
+        self.filter = (self.filter + by) % 3;
+        self.selected = 0;
+        self.scroll.scroll_to_item(0);
     }
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -88,8 +90,8 @@ impl History {
             "n" if ctrl => self.step(true),
             "p" if ctrl => self.step(false),
             "tab" => self.tab(1),
-            "backspace" => { self.query.pop(); self.selected = 0 }
-            "u" if ctrl => { self.query.clear(); self.selected = 0 }
+            "backspace" => { self.query.pop(); self.selected = 0; self.scroll.scroll_to_item(0) }
+            "u" if ctrl => { self.query.clear(); self.selected = 0; self.scroll.scroll_to_item(0) }
             "j" if !self.searching => self.step(true),
             "k" if !self.searching => self.step(false),
             "l" if !self.searching => self.tab(1),
@@ -98,6 +100,7 @@ impl History {
             _ => if let Some(c) = k.key_char.as_ref().filter(|_| self.searching && !ctrl) {
                 self.query.push_str(c);
                 self.selected = 0;
+                self.scroll.scroll_to_item(0);
             }
         }
         cx.notify();
@@ -107,65 +110,160 @@ impl History {
 impl Render for History {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let list = self.visible();
-        let start = self.selected.saturating_sub(ROWS - 1);
 
         let tabs = ["All items", "Text", "Images"].into_iter().enumerate().map(|(n, label)| {
-            div().id(("tab", n)).flex_1().h(px(26.)).flex().justify_center().items_center().rounded(px(6.))
+            div()
+                .id(("tab", n))
+                .flex_1()
+                .h(px(26.))
+                .flex()
+                .justify_center()
+                .items_center()
+                
                 .when(n == self.filter, |d| d.bg(rgb(0x262c2e)).border_1().border_color(rgb(LINE)))
                 .child(label)
-                .on_click(cx.listener(move |s, _, _, cx| { s.filter = n; s.selected = 0; cx.notify() }))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.filter = n;
+                    s.selected = 0;
+                    s.scroll.scroll_to_item(0);
+                    cx.notify();
+                }))
         });
 
-        let rows = list.iter().enumerate().skip(start).take(ROWS).map(|(n, item)| {
+        let row = |n: usize, item: &Item, cx: &mut Context<Self>| {
             let on = n == self.selected;
-            let icon = div().size(px(30.)).flex_none().rounded(px(5.)).overflow_hidden().bg(rgb(0x262c2e))
-                .flex().justify_center().items_center();
+            let icon = div()
+                .size(px(30.))
+                .flex_none()
+                
+                .overflow_hidden()
+                .bg(rgb(0x262c2e))
+                .flex()
+                .justify_center()
+                .items_center();
             let icon = if item.is_image() {
                 icon.child(img(store::image_path(&item.body)).size_full().object_fit(ObjectFit::Cover))
             } else {
                 icon.text_color(rgb(if on { ACCENT } else { MUTED })).child("≡")
             };
-            div().id(("row", n)).h(px(48.)).mb(px(2.)).px(px(9.)).flex().items_center().gap(px(9.))
-                .rounded(px(8.)).border_1().border_color(rgba(0))
+            div()
+                .id(("row", n))
+                .h(px(48.))
+                .mb(px(2.))
+                .px(px(9.))
+                .flex()
+                .items_center()
+                .gap(px(9.))
+                
+                .border_1()
+                .border_color(rgba(0))
                 .when(on, |d| d.bg(rgb(SEL)).border_color(rgb(0x55704f)))
                 .child(icon)
-                .child(div().flex_1().overflow_hidden().whitespace_nowrap().child(title(item))
-                    .child(div().text_size(px(11.)).text_color(rgb(MUTED))
-                        .child(if item.is_image() { item.mime[6..].to_uppercase() } else { "Plain text".into() })))
+                .child(
+                    div()
+                        .flex_1()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .child(title(item))
+                        .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(if item.is_image() {
+                            item.mime[6..].to_uppercase()
+                        } else {
+                            "Plain text".into()
+                        })),
+                )
                 .child(div().text_size(px(11.)).text_color(rgb(if on { ACCENT } else { MUTED })).child(age(item.time)))
                 .on_click(cx.listener(move |s, e: &ClickEvent, window, cx| {
                     s.selected = n;
-                    if e.click_count() > 1 { s.copy(window) }
+                    s.scroll.scroll_to_item(n);
+                    if e.click_count() > 1 {
+                        s.copy(window)
+                    }
                     cx.notify();
                 }))
-        });
+        };
 
-        let left = div().w(px(306.)).h_full().flex().flex_col().border_r_1().border_color(rgb(LINE))
-            .child(div().h(px(68.)).p(px(15.)).border_b_1().border_color(rgb(LINE)).child(
-                div().h(px(38.)).px(px(12.)).flex().items_center().rounded(px(8.)).bg(rgb(WELL))
-                    .border_1().border_color(rgb(if self.searching { ACCENT } else { LINE }))
-                    .when(self.query.is_empty() && !self.searching, |d| d.text_color(rgb(MUTED)).child("Press f to search"))
-                    .when(!self.query.is_empty() || self.searching, |d| d.child(format!("{}{}", self.query, if self.searching { "▏" } else { "" })))))
-            .child(div().p(px(12.)).flex().flex_col().gap(px(10.))
-                .child(div().flex().p(px(3.)).rounded(px(8.)).bg(rgb(WELL)).children(tabs))
-                .child(div().flex().justify_between().px(px(4.)).text_size(px(11.)).text_color(rgb(MUTED))
-                    .child("RECENT")
-                    .child(div().flex().gap(px(10.))
-                        .child(format!("{} items", list.len()))
-                        .child(div().id("clear").cursor_pointer()
-                            .text_color(rgb(if self.confirm { 0xf08080 } else { ACCENT }))
-                            .child(if self.confirm { "Confirm clear?" } else { "Clear history" })
-                            .on_click(cx.listener(|s, _, _, cx| { s.clear(); cx.notify() })))))
-                .child(div().id("list").flex().flex_col()
-                    .on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| {
-                        let y = e.delta.pixel_delta(px(20.)).y;
-                        if y != px(0.) { s.step(y < px(0.)); cx.notify() }
-                    }))
-                    .children(rows)));
+        let left = div()
+            .w(px(306.))
+            .h_full()
+            .flex()
+            .flex_col()
+            .border_r_1()
+            .border_color(rgb(LINE))
+            .child(
+                div().h(px(68.)).p(px(15.)).border_b_1().border_color(rgb(LINE)).child(
+                    div()
+                        .h(px(38.))
+                        .px(px(12.))
+                        .flex()
+                        .items_center()
+                        
+                        .bg(rgb(WELL))
+                        .border_1()
+                        .border_color(rgb(if self.searching { ACCENT } else { LINE }))
+                        .when(self.query.is_empty() && !self.searching, |d| d.text_color(rgb(MUTED)).child("Press f to search"))
+                        .when(!self.query.is_empty() || self.searching, |d| {
+                            d.child(format!("{}{}", self.query, if self.searching { "▏" } else { "" }))
+                        }),
+                ),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .p(px(12.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(div().flex().p(px(3.)).bg(rgb(WELL)).children(tabs))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .px(px(4.))
+                            .text_size(px(11.))
+                            .text_color(rgb(MUTED))
+                            .child("RECENT")
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(px(10.))
+                                    .child(format!("{} items", list.len()))
+                                    .child(
+                                        div()
+                                            .id("clear")
+                                            .cursor_pointer()
+                                            .text_color(rgb(if self.confirm { 0xf08080 } else { ACCENT }))
+                                            .child(if self.confirm { "Confirm clear?" } else { "Clear history" })
+                                            .on_click(cx.listener(|s, _, _, cx| {
+                                                s.clear();
+                                                cx.notify()
+                                            })),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("list")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .flex()
+                            .flex_col()
+                            .children(list.iter().enumerate().map(|(n, item)| row(n, item, cx))),
+                    ),
+            );
 
         let right = div().flex_1().h_full().p(px(20.)).flex().flex_col().gap(px(14.)).overflow_hidden();
-        let well = div().flex_1().min_h_0().overflow_hidden().rounded(px(8.)).bg(rgb(WELL))
-            .border_1().border_color(rgb(LINE)).p(px(16.));
+        let well = div()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            
+            .bg(rgb(WELL))
+            .border_1()
+            .border_color(rgb(LINE))
+            .p(px(16.));
         let right = match list.get(self.selected) {
             Some(item) => {
                 let (body, info) = if item.is_image() {
@@ -176,20 +274,41 @@ impl Render for History {
                     let shown: String = item.body.chars().take(3000).collect();
                     (well.child(shown), format!("Plain text · {} characters", item.body.chars().count()))
                 };
-                right.child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).child(title(item)))
+                right
+                    .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).child(title(item)))
                     .child(body)
-                    .child(div().flex().justify_between().text_size(px(11.)).text_color(rgb(MUTED))
-                        .child(info).child(format!("Copied {}", age(item.time).to_lowercase())))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .text_size(px(11.))
+                            .text_color(rgb(MUTED))
+                            .child(info)
+                            .child(format!("Copied {}", age(item.time).to_lowercase())),
+                    )
             }
-            None => right.justify_center().items_center().child("Nothing to preview")
+            None => right
+                .justify_center()
+                .items_center()
+                .child("Nothing to preview")
                 .child(div().text_color(rgb(MUTED)).child("Copy text or an image to start")),
         };
 
-        div().track_focus(&self.focus).on_key_down(cx.listener(Self::key))
-            .size_full().flex().overflow_hidden().rounded(px(14.)).bg(rgb(BG))
-            .border_1().border_color(rgb(LINE))
-            .font_family("JetBrainsMono Nerd Font").text_size(px(13.)).text_color(rgb(TEXT))
-            .child(left).child(right)
+        div()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .size_full()
+            .flex()
+            .overflow_hidden()
+            
+            .bg(rgb(BG))
+            .border_1()
+            .border_color(rgb(LINE))
+            .font_family("JetBrainsMono Nerd Font")
+            .text_size(px(13.))
+            .text_color(rgb(TEXT))
+            .child(left)
+            .child(right)
     }
 }
 
@@ -197,7 +316,7 @@ pub fn open_window(cx: &mut App) -> Task<Result<WindowHandle<History>>> {
     let items = store::all(&store::open()).unwrap_or_default();
     let options = WindowOptions {
         titlebar: None,
-        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.), px(0.)), size(px(728.), px(502.))))),
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.), px(0.)), size(px(880.), px(620.))))),
         window_background: WindowBackgroundAppearance::Transparent,
         // no anchor = centred
         kind: WindowKind::LayerShell(LayerShellOptions {
@@ -212,7 +331,7 @@ pub fn open_window(cx: &mut App) -> Task<Result<WindowHandle<History>>> {
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
-            History { items, query: String::new(), filter: 0, selected: 0, confirm: false, searching: false, focus }
+            History { items, query: String::new(), filter: 0, selected: 0, confirm: false, searching: false, scroll: ScrollHandle::new(), focus }
         })
     })
 }
