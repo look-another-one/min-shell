@@ -318,10 +318,11 @@ impl NetMan {
             }
         } else if k.key == "backspace" {
             text.pop();
-        } else if !k.modifiers.alt && !k.modifiers.platform {
-            if let Some(ch) = &k.key_char {
-                text.extend(ch.chars().filter(|c| !c.is_control()));
-            }
+        } else if !k.modifiers.alt
+            && !k.modifiers.platform
+            && let Some(ch) = &k.key_char
+        {
+            text.extend(ch.chars().filter(|c| !c.is_control()));
         }
     }
 

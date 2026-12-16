@@ -133,7 +133,11 @@ fn pixmap(value: Option<&OwnedValue>) -> Option<(u32, u32, Vec<u8>)> {
 
 fn render(width: u32, height: u32, mut bytes: Vec<u8>) -> Option<Icon> {
     // network order ARGB to the BGRA that GPUI draws
-    bytes.chunks_exact_mut(4).for_each(<[u8]>::reverse);
+    bytes
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .for_each(|p| p.reverse());
     let buffer = image::RgbaImage::from_raw(width, height, bytes)?;
     Some(Icon::Pixels(Arc::new(RenderImage::new(vec![
         image::Frame::new(buffer),
@@ -213,7 +217,7 @@ fn properties(
         &(ITEM,),
     )?;
     let body = reply.body();
-    Ok(body.deserialize()?)
+    body.deserialize()
 }
 
 fn alive(conn: &Connection, service: &str) -> bool {
@@ -376,8 +380,8 @@ pub fn menu(service: &str, path: &str) -> zbus::Result<Vec<Entry>> {
     )?;
     let body = reply.body();
     // (revision, root node); the root itself is not a menu line
-    let (_, (_, _, children)): (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)) =
-        body.deserialize()?;
+    type MenuNode = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
+    let (_, (_, _, children)): (u32, MenuNode) = body.deserialize()?;
     let mut entries = Vec::new();
     for child in &children {
         walk(child, 0, &mut entries);

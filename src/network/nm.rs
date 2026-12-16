@@ -175,7 +175,7 @@ fn parse_networks(list: &str, profiles: &[Profile]) -> Vec<Network> {
             None => nets.push(net),
         }
     }
-    nets.sort_by(|a, b| (b.in_use, b.signal).cmp(&(a.in_use, a.signal)));
+    nets.sort_by_key(|a| std::cmp::Reverse((a.in_use, a.signal)));
     nets
 }
 
