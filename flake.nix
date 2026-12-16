@@ -1,5 +1,5 @@
 {
-  description = "custom-shell: app launcher, clipboard history, network manager, OSD and notifications";
+  description = "min-shell: app launcher, clipboard history, network manager, OSD and notifications";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.rust-overlay.url = "github:oxalica/rust-overlay";
@@ -16,8 +16,8 @@
       # opened at runtime by GPUI, so the linker does not record them
       runtimeLibs = with pkgs; [ libGL libxkbcommon vulkan-loader wayland ];
 
-      custom-shell = rustPlatform.buildRustPackage {
-        pname = "custom-shell";
+      min-shell = rustPlatform.buildRustPackage {
+        pname = "min-shell";
         version = "0.1.0";
         src = lib.fileset.toSource {
           root = ./.;
@@ -32,19 +32,19 @@
 
         # rpath instead of LD_LIBRARY_PATH: launched apps must not inherit it
         postFixup = ''
-          patchelf --add-rpath ${lib.makeLibraryPath runtimeLibs} $out/bin/custom-shell
-          wrapProgram $out/bin/custom-shell \
+          patchelf --add-rpath ${lib.makeLibraryPath runtimeLibs} $out/bin/min-shell
+          wrapProgram $out/bin/min-shell \
             --suffix PATH : ${lib.makeBinPath (with pkgs; [ pulseaudio wireplumber ])}
         '';
 
-        meta.mainProgram = "custom-shell";
+        meta.mainProgram = "min-shell";
       };
     in
     {
-      packages.${system}.default = custom-shell;
+      packages.${system}.default = min-shell;
 
       devShells.${system}.default = pkgs.mkShell {
-        inputsFrom = [ custom-shell ];
+        inputsFrom = [ min-shell ];
         packages = with pkgs; [ rust-analyzer pulseaudio wireplumber wl-clipboard ];
         LD_LIBRARY_PATH = lib.makeLibraryPath runtimeLibs;
       };

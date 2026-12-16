@@ -7,7 +7,7 @@ mod notifications;
 mod osd;
 mod supervise;
 
-const USAGE: &str = "usage: custom-shell <daemon|launcher|clip|net|clear>
+const USAGE: &str = "usage: min-shell <daemon|launcher|clip|net|clear>
 
   daemon    bar, OSD, notifications and clipboard history (start once per session)
   launcher  open or close the app launcher (needs the daemon)
@@ -31,7 +31,7 @@ fn main() {
 fn daemon() {
     // the socket doubles as the single-instance lock
     let Some(listener) = ipc::listen() else {
-        return eprintln!("custom-shell: daemon already running");
+        return eprintln!("min-shell: daemon already running");
     };
     gpui_platform::application()
         .with_quit_mode(gpui::QuitMode::Explicit) // stay alive with no windows

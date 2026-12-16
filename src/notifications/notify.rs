@@ -90,7 +90,7 @@ impl Server {
 
     fn get_server_information(&self) -> (String, String, String, String) {
         (
-            "custom-shell".into(),
+            "min-shell".into(),
             "humen".into(),
             "0.1.0".into(),
             "1.2".into(),

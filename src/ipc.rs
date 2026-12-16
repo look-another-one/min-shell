@@ -13,14 +13,14 @@ use std::{
 
 fn socket() -> PathBuf {
     PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR unset"))
-        .join("custom-shell.sock")
+        .join("min-shell.sock")
 }
 
 /// Asks the running daemon to open (or close) a window.
 pub fn send(command: &str) {
     let sent = UnixStream::connect(socket()).and_then(|mut s| s.write_all(command.as_bytes()));
     if sent.is_err() {
-        eprintln!("custom-shell: daemon not running, start `custom-shell daemon`");
+        eprintln!("min-shell: daemon not running, start `min-shell daemon`");
         std::process::exit(1);
     }
 }

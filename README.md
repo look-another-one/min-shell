@@ -1,18 +1,18 @@
-# custom-shell
+# min-shell
 
 One binary for the bar, app launcher, clipboard history, network manager, OSD
 and notifications. Built with GPUI for Wayland and MangoWM.
 
 ## Commands
 
-    custom-shell daemon     bar, OSD, notifications, clipboard history (start once per session)
-    custom-shell launcher   open/close the app launcher (needs the daemon)
-    custom-shell clip       open/close the clipboard history (needs the daemon)
-    custom-shell net        open/close the network manager (needs the daemon, uses nmcli)
+    min-shell daemon     bar, OSD, notifications, clipboard history (start once per session)
+    min-shell launcher   open/close the app launcher (needs the daemon)
+    min-shell clip       open/close the clipboard history (needs the daemon)
+    min-shell net        open/close the network manager (needs the daemon, uses nmcli)
 
 The daemon owns every window. Other invocations talk to it over
-`$XDG_RUNTIME_DIR/custom-shell.sock`, which also acts as the single-instance
-lock. The layer-shell options and shared IPC live in `src/ipc.rs`.
+`$XDG_RUNTIME_DIR/min-shell.sock`, which also acts as the single-instance lock.
+The layer-shell options and shared IPC live in `src/ipc.rs`.
 
 ## Bar
 
@@ -77,7 +77,7 @@ Wi-Fi and Ethernet via `nmcli` and NetworkManager (D-Bus only where needed).
 ## Build
 
     git init && git add .   # flakes only see tracked files
-    nix build               # binary: ./result/bin/custom-shell
+    nix build               # binary: ./result/bin/min-shell
 
 Development: `nix develop`, then `cargo run -- daemon`. Needs Rust 1.100+.
 
@@ -88,16 +88,20 @@ Runtime tools: clipboard via `wl-clipboard-rs`, `nmcli`, `wpctl`, `pactl`, and
 
 Rust crates (`Cargo.toml`):
 
-- **gpui 0.3** + **gpui_platform 0.3** (wayland feature) — UI toolkit, windowing,
-  layer-shell surfaces, rendering
+- **gpui 0.3** + **gpui_platform 0.3** (wayland feature) — UI toolkit,
+  windowing, layer-shell surfaces, rendering
 - **futures 0.3** — async channels and executors (internal event loops)
-- **zbus 5** — D-Bus client/server: `org.freedesktop.Notifications` (notifications),
-  `org.kde.StatusNotifierWatcher` / StatusNotifierItem (tray host and menus), and
-  `org.freedesktop.DBus.Properties` / `net.hadess.PowerProfiles` (power profile OSD)
-- **wl-clipboard-rs 0.9** — Wayland clipboard watching and copying (text and images)
+- **zbus 5** — D-Bus client/server: `org.freedesktop.Notifications`
+  (notifications), `org.kde.StatusNotifierWatcher` / StatusNotifierItem (tray
+  host and menus), and `org.freedesktop.DBus.Properties` /
+  `net.hadess.PowerProfiles` (power profile OSD)
+- **wl-clipboard-rs 0.9** — Wayland clipboard watching and copying (text and
+  images)
 - **rusqlite 0.37** — clipboard history storage (SQLite, WAL mode)
-- **freedesktop-desktop-entry 0.8** — `.desktop` application lookup for the launcher
-- **freedesktop-icons 0.4** — icon theme lookup (desktop entries, notifications, tray)
+- **freedesktop-desktop-entry 0.8** — `.desktop` application lookup for the
+  launcher
+- **freedesktop-icons 0.4** — icon theme lookup (desktop entries, notifications,
+  tray)
 - **image 0.25** — decoding tray icon pixel buffers for rendering
 - **qrcode 0.14** — Wi-Fi share QR code generation
 - **serde_json 1** — MangoWM IPC JSON messages
@@ -106,24 +110,25 @@ Rust crates (`Cargo.toml`):
 
 System backends and external tools (invoked at runtime):
 
-- **Wayland / wlroots layer shell** — windows for bar, launcher, clipboard, network,
-  OSD and toasts; layer-shell options via `gpui::layer_shell`
+- **Wayland / wlroots layer shell** — windows for bar, launcher, clipboard,
+  network, OSD and toasts; layer-shell options via `gpui::layer_shell`
 - **MangoWM IPC** (`MANGO_INSTANCE_SIGNATURE` Unix socket) — tags, clients,
   monitors, tag switching
-- **NetworkManager** via `nmcli` (plus D-Bus where needed) — Wi-Fi/Ethernet listing,
-  connect, rescan, auto-connect, hidden networks, disconnect
+- **NetworkManager** via `nmcli` (plus D-Bus where needed) — Wi-Fi/Ethernet
+  listing, connect, rescan, auto-connect, hidden networks, disconnect
 - **PipeWire / WirePlumber** via `wpctl` — volume, mute, default device names,
   microphone state
 - **PulseAudio** via `pactl subscribe` — audio change events for the OSD
 - **StatusNotifierItem / D-Bus** — system tray hosting, activation and menus
-- **D-Bus session bus** — notification daemon name `org.freedesktop.Notifications`
+- **D-Bus session bus** — notification daemon name
+  `org.freedesktop.Notifications`
 - **D-Bus system bus** — `net.hadess.PowerProfiles` for the power-profile OSD
 - **sysfs** — backlight (`/sys/class/backlight`) and power supply
   (`/sys/class/power_supply`) readings for the OSD
-- **SQLite** — clipboard history at `$XDG_DATA_HOME/clipman/history.db`, images in
-  `$XDG_DATA_HOME/clipman/images/`
-- **Nix** — flakes build with `rust-overlay`; `patchelf`/`wrapProgram` set runtime
-  library paths and tool `PATH`
+- **SQLite** — clipboard history at `$XDG_DATA_HOME/clipman/history.db`, images
+  in `$XDG_DATA_HOME/clipman/images/`
+- **Nix** — flakes build with `rust-overlay`; `patchelf`/`wrapProgram` set
+  runtime library paths and tool `PATH`
 
 ## Source layout
 
