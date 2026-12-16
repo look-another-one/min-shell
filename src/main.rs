@@ -1,3 +1,4 @@
+mod bar;
 mod clipboard;
 mod ipc;
 mod launcher;
@@ -7,7 +8,7 @@ mod supervise;
 
 const USAGE: &str = "usage: custom-shell <daemon|launcher|clip|net|clear>
 
-  daemon    OSD, notifications and clipboard history (start once per session)
+  daemon    bar, OSD, notifications and clipboard history (start once per session)
   launcher  open or close the app launcher (needs the daemon)
   clip      open or close the clipboard history (needs the daemon)
   net       open or close the network manager (needs the daemon)
@@ -37,5 +38,6 @@ fn daemon() {
             clipboard::start();
             ipc::serve(cx, listener);
             osd::start(cx);
+            bar::start(cx);
         });
 }

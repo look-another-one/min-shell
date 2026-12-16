@@ -969,8 +969,11 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
+ "libc",
  "qrcode",
  "rusqlite",
+ "serde_json",
+ "uuid",
  "wl-clipboard-rs",
  "zbus 5.19.0",
 ]

@@ -157,7 +157,7 @@ impl Render for History {
                             .child(if self.confirm { "Confirm clear?" } else { "Clear history" })
                             .on_click(cx.listener(|s, _, _, cx| { s.clear(); cx.notify() })))))
                 .child(div().id("list").flex().flex_col()
-                    .on_scroll_wheel(cx.listener(|s, e: &ScrollEvent, _, cx| {
+                    .on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| {
                         let y = e.delta.pixel_delta(px(20.)).y;
                         if y != px(0.) { s.step(y < px(0.)); cx.notify() }
                     }))
