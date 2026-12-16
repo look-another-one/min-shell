@@ -70,6 +70,13 @@ pub fn touch(db: &Connection, id: i64) -> rusqlite::Result<usize> {
     db.execute("UPDATE items SET time = ?1 WHERE id = ?2", params![now(), id])
 }
 
+pub fn delete(db: &Connection, id: i64) {
+    if let Ok(item) = get(db, id) {
+        if item.is_image() { fs::remove_file(image_path(&item.body)).ok(); }
+        db.execute("DELETE FROM items WHERE id = ?1", [id]).ok();
+    }
+}
+
 pub fn clear(db: &Connection) {
     db.execute_batch("DELETE FROM items; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);").ok();
     fs::remove_dir_all(data_dir().join("images")).ok();
