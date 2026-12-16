@@ -21,7 +21,6 @@ const GREEN: u32 = 0xc4f494;
 const SEL_BG: u32 = 0x2a382d;
 const SEL_BORDER: u32 = 0x526b50;
 const AMBER: u32 = 0xf2d08a;
-const AMBER_BG: u32 = 0x332c20;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
@@ -55,7 +54,6 @@ pub struct NetMan {
     data: Snapshot,
     tab: Tab,
     view: View,
-    insert: bool,
     selected: usize,
     confirm_disconnect: bool,
     busy: Option<String>,
@@ -93,7 +91,6 @@ impl NetMan {
             data: Snapshot::default(),
             tab: Tab::Wifi,
             view: View::Details,
-            insert: false,
             selected: 0,
             confirm_disconnect: false,
             busy: Some("Loading".into()),
@@ -166,7 +163,6 @@ impl NetMan {
                     Ok(()) => {
                         if matches!(this.view, View::Join(_)) {
                             this.view = View::Details;
-                            this.insert = false;
                         }
                     }
                     Err(e) => this.error = Some(e),
@@ -186,7 +182,6 @@ impl NetMan {
         self.selected = index.min(self.count().saturating_sub(1));
         self.scroll.scroll_to_item(self.selected);
         self.view = View::Details;
-        self.insert = false;
         self.confirm_disconnect = false;
         self.error = None;
     }
@@ -207,7 +202,6 @@ impl NetMan {
             password: String::new(),
             field,
         });
-        self.insert = true;
     }
 
     fn connect_selected(&mut self, cx: &mut Context<Self>) {
@@ -335,47 +329,42 @@ impl NetMan {
         let k = e.keystroke.key.as_str();
         let typed = e.keystroke.key_char.as_deref().unwrap_or(k);
 
-        if self.insert {
-            if let View::Join(j) = &mut self.view {
-                let fields: &[usize] = match (&j.target, j.security) {
-                    (Some(_), _) => &[2],
-                    (None, Security::Open) => &[0, 1],
-                    (None, _) => &[0, 1, 2],
-                };
-                match k {
-                    "escape" => self.insert = false,
-                    "enter" => self.submit(cx),
-                    "tab" => {
-                        let at = fields.iter().position(|f| *f == j.field).unwrap_or(0);
-                        let step = if e.keystroke.modifiers.shift {
-                            fields.len() - 1
-                        } else {
-                            1
-                        };
-                        j.field = fields[(at + step) % fields.len()];
-                    }
-                    "space" if j.field == 1 => j.security = j.security.next(),
-                    _ if j.field == 0 => Self::edit(&mut j.ssid, e, cx),
-                    _ if j.field == 2 => Self::edit(&mut j.password, e, cx),
-                    _ => {}
-                }
-            }
-            cx.notify();
-            return;
-        }
-
-        // normal mode
-        if !matches!(self.view, View::Details) {
+        if let View::Join(j) = &mut self.view {
+            let fields: &[usize] = match (&j.target, j.security) {
+                (Some(_), _) => &[2],
+                (None, Security::Open) => &[0, 1],
+                (None, _) => &[0, 1, 2],
+            };
             match k {
                 "escape" => {
                     self.view = View::Details;
                     self.error = None;
                 }
-                "i" if matches!(self.view, View::Join(_)) => self.insert = true,
                 "enter" => self.submit(cx),
+                "tab" => {
+                    let at = fields.iter().position(|f| *f == j.field).unwrap_or(0);
+                    let step = if e.keystroke.modifiers.shift {
+                        fields.len() - 1
+                    } else {
+                        1
+                    };
+                    j.field = fields[(at + step) % fields.len()];
+                }
+                "space" if j.field == 1 => j.security = j.security.next(),
+                _ if j.field == 0 => Self::edit(&mut j.ssid, e, cx),
+                _ if j.field == 2 => Self::edit(&mut j.password, e, cx),
                 _ => {}
             }
             cx.notify();
+            return;
+        }
+
+        // the QR code
+        if matches!(self.view, View::Share { .. }) {
+            if k == "escape" {
+                self.view = View::Details;
+                cx.notify();
+            }
             return;
         }
 
@@ -405,7 +394,8 @@ impl NetMan {
             }
             "a" if wifi => self.open_join(None),
             "s" if wifi => {
-                if self.networks().get(self.selected).is_some_and(|n| n.in_use) {
+                let saved = |n: &&Network| n.in_use || n.profile.is_some();
+                if self.networks().get(self.selected).is_some_and(saved) {
                     self.share(cx)
                 }
             }
@@ -508,28 +498,23 @@ fn command(k: &'static str, label: &'static str, state: &'static str) -> Div {
         .child(text(label, 11., TEXT).flex_1())
         .child(text(state, 10., SOFT))
 }
-fn field(
-    label: &'static str,
-    value: String,
-    placeholder: &'static str,
-    focused: bool,
-    cursor: bool,
-) -> Div {
-    let empty = value.is_empty();
+fn field(label: &'static str, value: String, placeholder: &'static str, focused: bool) -> Div {
+    let (shown, color) = if value.is_empty() {
+        (placeholder.to_string(), MUTED)
+    } else if focused {
+        (format!("{value}▏"), TEXT)
+    } else {
+        (value, TEXT)
+    };
     col().gap(px(4.)).child(bold(label, 11., TEXT)).child(
         row()
             .h(px(33.))
             .px(px(9.))
-            .gap(px(6.))
             .bg(rgb(SUNKEN))
             .border_1()
-            .border_color(rgb(if focused { AMBER } else { BORDER }))
+            .border_color(rgb(if focused { SEL_BORDER } else { BORDER }))
             .overflow_hidden()
-            .when(!empty, |d| d.child(text(value, 11., TEXT)))
-            .when(cursor, |d| {
-                d.child(div().w(px(6.)).h(px(13.)).flex_none().bg(rgb(AMBER)))
-            })
-            .when(empty, |d| d.child(text(placeholder, 11., MUTED))),
+            .child(text(shown, 11., color)),
     )
 }
 
@@ -572,9 +557,14 @@ impl NetMan {
                     } else {
                         n.short_security()
                     };
+                    let saved = if n.profile.is_some() && !n.in_use {
+                        " · Saved"
+                    } else {
+                        ""
+                    };
                     (
                         n.ssid.clone(),
-                        format!("{first} · {}", n.band()),
+                        format!("{first} · {}{saved}", n.band()),
                         format!("{}%", n.signal),
                         n.in_use,
                     )
@@ -692,7 +682,6 @@ impl NetMan {
     fn workspace(&self) -> Div {
         let (crumb, badge, body): (&'static str, Option<Div>, AnyElement) = match &self.view {
             View::Join(j) => {
-                let badge = self.insert.then(|| chip("Editing", AMBER, AMBER_BG));
                 let hidden = j.target.is_none();
                 let title = j
                     .target
@@ -712,7 +701,7 @@ impl NetMan {
                     },
                 );
                 let dots = "•".repeat(j.password.chars().count().min(48));
-                let at = |f: usize| self.insert && j.field == f;
+                let at = |f: usize| j.field == f;
                 let body = col()
                     .gap(px(11.))
                     .child(bold(title, 20., TEXT).truncate())
@@ -723,7 +712,6 @@ impl NetMan {
                             j.ssid.clone(),
                             "Enter network name…",
                             at(0),
-                            at(0),
                         ))
                         .child(
                             col().gap(px(4.)).child(bold("Security", 11., TEXT)).child(
@@ -732,7 +720,7 @@ impl NetMan {
                                     .px(px(9.))
                                     .justify_between()
                                     .border_1()
-                                    .border_color(rgb(if at(1) { AMBER } else { BORDER }))
+                                    .border_color(rgb(if at(1) { SEL_BORDER } else { BORDER }))
                                     .child(text(j.security.label(), 11., TEXT))
                                     .child(text("Space", 10., MUTED)),
                             ),
@@ -744,19 +732,18 @@ impl NetMan {
                             dots,
                             "Enter network password…",
                             at(2),
-                            at(2),
                         ))
                     })
                     .child(text(
                         if hidden {
-                            "Esc twice to cancel."
+                            "Tab for next field · Esc to cancel"
                         } else {
-                            "Enter the network password to connect."
+                            "Enter to connect · Esc to cancel"
                         },
                         10.,
                         MUTED,
                     ));
-                ("WI-FI / JOIN", badge, body.into_any_element())
+                ("WI-FI / JOIN", None, body.into_any_element())
             }
             View::Share {
                 ssid,
@@ -797,7 +784,7 @@ impl NetMan {
             View::Details => self.details(),
         };
         let message = if let Some(busy) = &self.busy {
-            Some((format!("{busy}…"), AMBER))
+            Some((format!("{busy}…"), SOFT))
         } else if self.confirm_disconnect {
             Some(("Disconnect? Press d again".to_string(), AMBER))
         } else {
@@ -875,13 +862,15 @@ impl NetMan {
                 let mut commands = Vec::new();
                 if n.in_use {
                     props.push(("IPv4 address", self.data.wifi_ip.clone()));
-                    commands.push(command("s", "Share Wi-Fi QR", ""));
                 } else {
                     commands.push(command(
                         "↵",
                         "Connect",
                         if n.profile.is_some() { "Saved" } else { "" },
                     ));
+                }
+                if n.in_use || n.profile.is_some() {
+                    commands.push(command("s", "Share Wi-Fi QR", ""));
                 }
                 if let Some(p) = &n.profile {
                     commands.push(command(
