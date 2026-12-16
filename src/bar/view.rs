@@ -37,6 +37,7 @@ mod glyph {
     pub const BLUETOOTH_OFF: &str = "\u{f00b2}";
     pub const VOLUME: &str = "\u{f057e}";
     pub const VOLUME_OFF: &str = "\u{f0581}";
+    pub const OVERVIEW: &str = "\u{f11d9}";
 }
 
 pub struct Bar {
@@ -185,8 +186,9 @@ impl Render for Bar {
         let s = &state.stats;
         let monitor = state.monitors.iter().find(|m| m.name == self.output);
 
+        let overview = monitor.is_some_and(|m| m.overview);
         let tags = monitor.map(|m| m.tags.as_slice()).unwrap_or_default();
-        let chips: Vec<Div> = tags
+        let mut chips: Vec<Div> = tags
             .iter()
             .filter_map(|tag| {
                 let clients: Vec<&mango::Client> = state
@@ -204,6 +206,15 @@ impl Render for Bar {
                 }))
             })
             .collect();
+        // the overview replaces the tags with one label
+        if overview {
+            chips = vec![
+                chip()
+                    .gap(px(6.))
+                    .child(icon(glyph::OVERVIEW, GREEN))
+                    .child(div().font_weight(FontWeight::BOLD).child("Overview")),
+            ];
+        }
 
         let title = monitor.map(|m| m.title.clone()).unwrap_or_default();
         let left = div()
