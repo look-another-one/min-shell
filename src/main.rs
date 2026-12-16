@@ -2,6 +2,7 @@ mod clipboard;
 mod ipc;
 mod launcher;
 mod osd;
+mod supervise;
 
 const USAGE: &str = "usage: custom-shell <daemon|launcher|clip|clear>
 

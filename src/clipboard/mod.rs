@@ -6,11 +6,7 @@ pub use ui::open_window as open;
 
 /// Records history for as long as the daemon runs.
 pub fn start() {
-    std::thread::spawn(|| {
-        if let Err(e) = clip::daemon() {
-            eprintln!("clipboard: {e}");
-        }
-    });
+    crate::supervise::spawn("clipboard", clip::daemon);
 }
 
 pub fn clear() {
