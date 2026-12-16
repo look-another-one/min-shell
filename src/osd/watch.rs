@@ -1,7 +1,4 @@
-use super::{
-    Event, Tx,
-    view::{Osd, icon},
-};
+use super::{Event, Tx, view::{Osd, icon}};
 use std::{
     fs,
     io::{BufRead, BufReader},

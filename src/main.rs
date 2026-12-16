@@ -3,6 +3,7 @@ mod clipboard;
 mod ipc;
 mod launcher;
 mod network;
+mod notifications;
 mod osd;
 mod supervise;
 
@@ -38,6 +39,7 @@ fn daemon() {
             clipboard::start();
             ipc::serve(cx, listener);
             osd::start(cx);
+            notifications::start(cx);
             bar::start(cx);
         });
 }

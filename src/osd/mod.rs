@@ -1,32 +1,17 @@
-mod notify;
 mod view;
 mod watch;
 
 use futures::{StreamExt, channel::mpsc};
 use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
 use gpui::{prelude::*, *};
-use std::{path::PathBuf, time::Duration};
-use view::{Osd, OsdView, Toasts};
+use std::time::Duration;
+use view::{Osd, OsdView};
 
 pub type Tx = mpsc::UnboundedSender<Event>;
 
 pub enum Event {
     Osd(Osd),
     HideOsd(u64),
-    Notify(Note),
-    Close(u32),
-    Expire(u32, u64),
-}
-
-#[derive(Clone)]
-pub struct Note {
-    pub id: u32,
-    pub seq: u64,
-    pub app: String,
-    pub summary: String,
-    pub body: String,
-    pub timeout: Option<Duration>,
-    pub icon: Option<PathBuf>,
 }
 
 fn options(anchor: Anchor, width: f32, height: f32) -> WindowOptions {
@@ -58,24 +43,16 @@ fn after(cx: &mut AsyncApp, tx: Tx, delay: Duration, event: Event) {
     .detach();
 }
 
-/// Watches the system and serves notifications for as long as the app runs.
+/// Watches the system and shows OSD windows for as long as the app runs.
 pub fn start(cx: &mut App) {
     let (tx, mut rx) = mpsc::unbounded();
     watch::spawn(tx.clone());
-    // another notification daemon must not take the OSD and clipboard down with it
-    let dbus = notify::serve(tx.clone())
-        .inspect_err(|e| eprintln!("notifications disabled: {e}"))
-        .ok();
 
     cx.spawn(async move |cx| {
-        let _dbus = dbus; // keeps the D-Bus name alive
         let mut osd: Option<(bool, WindowHandle<OsdView>)> = None;
-        let mut toasts: Option<WindowHandle<Toasts>> = None;
-        let mut notes: Vec<Note> = Vec::new();
-        let (mut generation, mut seq) = (0u64, 0u64);
+        let mut generation = 0u64;
 
         while let Some(event) = rx.next().await {
-            let mut redraw = false;
             match event {
                 Event::Osd(data) => {
                     generation += 1;
@@ -110,43 +87,6 @@ pub fn start(cx: &mut App) {
                     }
                 }
                 Event::HideOsd(_) => {}
-                Event::Notify(mut n) => {
-                    seq += 1;
-                    n.seq = seq;
-                    if let Some(t) = n.timeout {
-                        after(cx, tx.clone(), t, Event::Expire(n.id, seq));
-                    }
-                    notes.retain(|old| old.id != n.id);
-                    notes.insert(0, n);
-                    notes.truncate(20);
-                    redraw = true;
-                }
-                Event::Close(id) => {
-                    notes.retain(|n| n.id != id);
-                    redraw = true;
-                }
-                Event::Expire(id, s) => {
-                    notes.retain(|n| !(n.id == id && n.seq == s));
-                    redraw = true;
-                }
-            }
-
-            // Reopening is simpler and more reliable than resizing a layer surface.
-            if redraw {
-                if let Some(w) = toasts.take() {
-                    let _ = cx.update(|cx| w.update(cx, |_, win, _| win.remove_window()));
-                }
-                let shown: Vec<Note> = notes.iter().take(view::MAX).cloned().collect();
-                if !shown.is_empty() {
-                    let h = shown.len() as f32 * (view::TOAST_H + view::GAP) - view::GAP;
-                    let tx = tx.clone();
-                    toasts = cx
-                        .open_window(options(Anchor::TOP | Anchor::RIGHT, view::TOAST_W, h), |_, cx| {
-                            cx.new(|_| Toasts { notes: shown, tx })
-                        })
-                        .await
-                        .ok();
-                }
             }
         }
     })
