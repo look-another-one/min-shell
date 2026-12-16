@@ -5,7 +5,7 @@ use gpui::{
     Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, rgb,
 };
 
-use crate::nm::{self, Adapter, Network, Res, Security, Snapshot};
+use super::nm::{self, Adapter, Network, Res, Security, Snapshot};
 
 // Figma colours
 const BG: u32 = 0x171c1e;
@@ -267,7 +267,7 @@ impl NetMan {
         }
     }
 
-    fn on_key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = e.keystroke.key.as_str();
         let typed = e.keystroke.key_char.as_deref().unwrap_or(k);
 
@@ -315,7 +315,7 @@ impl NetMan {
         let wifi = self.tab == Tab::Wifi;
         match typed {
             "escape" if confirming => {}
-            "escape" => cx.quit(),
+            "escape" => return window.remove_window(), // closes this window, not the daemon
             "j" | "down" => self.select(self.selected + 1),
             "k" | "up" => self.select(self.selected.saturating_sub(1)),
             "h" | "left" => self.switch(Tab::Wifi),

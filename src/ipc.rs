@@ -1,6 +1,6 @@
 //! The daemon owns every window; other invocations ask for one over a socket.
 
-use crate::{clipboard, launcher};
+use crate::{clipboard, launcher, network};
 use gpui::{AnyWindowHandle, App, AppContext};
 use std::{
     cell::RefCell,
@@ -72,6 +72,7 @@ pub fn serve(cx: &mut App, listener: UnixListener) {
                     cx.update(|cx| launcher::open(list, cx)).await.map(Into::into)
                 }
                 "clip" => cx.update(clipboard::open).await.map(Into::into),
+                "net" => cx.update(network::open).await.map(Into::into),
                 _ => continue,
             };
             match window {

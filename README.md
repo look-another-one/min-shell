@@ -1,10 +1,11 @@
 # custom-shell
 
-One binary for the launcher, clipboard history, OSD and notifications.
+One binary for the launcher, clipboard history, network manager, OSD and notifications.
 
     custom-shell daemon     OSD, notifications, clipboard history
     custom-shell launcher   open/close app launcher (needs the daemon)
     custom-shell clip       open/close clipboard history
+    custom-shell net        open/close network manager (Wi-Fi, Ethernet; needs the daemon, uses nmcli)
     custom-shell clear      delete history
 
 ## Build
@@ -19,3 +20,4 @@ Development: `nix develop`, then `cargo run -- daemon`. Needs Rust 1.100+.
     exec-once=/home/humenbeing/Projects/custom-shell/result/bin/custom-shell daemon
     bind=SUPER,d,spawn,/home/humenbeing/Projects/custom-shell/result/bin/custom-shell launcher
     bind=SUPER,v,spawn,/home/humenbeing/Projects/custom-shell/result/bin/custom-shell clip
+    bind=SUPER,n,spawn,/home/humenbeing/Projects/custom-shell/result/bin/custom-shell net

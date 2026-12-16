@@ -1,21 +1,23 @@
 mod clipboard;
 mod ipc;
 mod launcher;
+mod network;
 mod osd;
 mod supervise;
 
-const USAGE: &str = "usage: custom-shell <daemon|launcher|clip|clear>
+const USAGE: &str = "usage: custom-shell <daemon|launcher|clip|net|clear>
 
   daemon    OSD, notifications and clipboard history (start once per session)
   launcher  open or close the app launcher (needs the daemon)
   clip      open or close the clipboard history (needs the daemon)
+  net       open or close the network manager (needs the daemon)
   clear     delete the clipboard history";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["daemon"] => daemon(),
-        [window @ ("launcher" | "clip")] => ipc::send(window),
+        [window @ ("launcher" | "clip" | "net")] => ipc::send(window),
         ["clear"] => clipboard::clear(),
         _ => {
             eprintln!("{USAGE}");

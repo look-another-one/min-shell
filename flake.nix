@@ -1,5 +1,5 @@
 {
-  description = "custom-shell: app launcher, clipboard history, OSD and notifications";
+  description = "custom-shell: app launcher, clipboard history, network manager, OSD and notifications";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.rust-overlay.url = "github:oxalica/rust-overlay";
