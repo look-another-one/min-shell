@@ -79,9 +79,9 @@ fn audio(tx: Tx) {
                     let (v, muted) = sink.unwrap();
                     let device = device(SINK, "Speakers");
                     osd(&tx, if muted {
-                        Osd::Muted { icon: icon::VOLUME_OFF, label: "Volume", device }
+                        Osd::Muted { icon: icon::VOLUME_OFF, device }
                     } else {
-                        Osd::Level { icon: icon::VOLUME, label: "Volume", percent: v, device }
+                        Osd::Level { icon: icon::VOLUME, percent: v, device }
                     });
                 }
                 let old_muted = mic.map(|m| m.1);
@@ -89,9 +89,9 @@ fn audio(tx: Tx) {
                     let (v, muted) = mic.unwrap();
                     let device = device(SOURCE, "Microphone");
                     osd(&tx, if muted {
-                        Osd::Muted { icon: icon::MIC_OFF, label: "Microphone", device }
+                        Osd::Muted { icon: icon::MIC_OFF, device }
                     } else {
-                        Osd::Level { icon: icon::MIC, label: "Microphone", percent: v, device }
+                        Osd::Level { icon: icon::MIC, percent: v, device }
                     });
                 }
             }
@@ -131,7 +131,7 @@ fn sysfs(tx: Tx) {
         });
         if changed(&mut bright, pct) {
             let percent = bright.unwrap();
-            osd(&tx, Osd::Level { icon: icon::BRIGHTNESS, label: "Brightness", percent, device: "Built-in display".into() });
+            osd(&tx, Osd::Level { icon: icon::BRIGHTNESS, percent, device: "Built-in display".into() });
         }
 
         let online = ac.as_ref().and_then(|p| read(p.join("online")));
