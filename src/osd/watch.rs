@@ -1,4 +1,7 @@
-use super::{Event, Tx, view::{Osd, icon}};
+use super::{
+    Event, Tx,
+    view::{Osd, icon},
+};
 use std::{
     fs,
     io::{BufRead, BufReader},
@@ -51,7 +54,9 @@ fn device(target: &str, fallback: &str) -> String {
         .ok()
         .and_then(|o| {
             String::from_utf8_lossy(&o.stdout).lines().find_map(|l| {
-                let v = l.trim_start_matches(['*', ' ', '\t']).strip_prefix("node.description = ")?;
+                let v = l
+                    .trim_start_matches(['*', ' ', '\t'])
+                    .strip_prefix("node.description = ")?;
                 Some(v.trim_matches('"').to_string())
             })
         })
@@ -72,27 +77,50 @@ fn audio(tx: Tx) {
             let lines = BufReader::new(child.stdout.take().unwrap()).lines();
             for line in lines.map_while(Result::ok) {
                 // Ignore "client" events, which our own wpctl calls create.
-                if !["on sink #", "on source #", "on server"].iter().any(|k| line.contains(k)) {
+                if !["on sink #", "on source #", "on server"]
+                    .iter()
+                    .any(|k| line.contains(k))
+                {
                     continue;
                 }
                 if changed(&mut sink, volume(SINK)) {
                     let (v, muted) = sink.unwrap();
                     let device = device(SINK, "Speakers");
-                    osd(&tx, if muted {
-                        Osd::Muted { icon: icon::VOLUME_OFF, device }
-                    } else {
-                        Osd::Level { icon: icon::VOLUME, percent: v, device }
-                    });
+                    osd(
+                        &tx,
+                        if muted {
+                            Osd::Muted {
+                                icon: icon::VOLUME_OFF,
+                                device,
+                            }
+                        } else {
+                            Osd::Level {
+                                icon: icon::VOLUME,
+                                percent: v,
+                                device,
+                            }
+                        },
+                    );
                 }
                 let old_muted = mic.map(|m| m.1);
                 if changed(&mut mic, volume(SOURCE)) && old_muted != mic.map(|m| m.1) {
                     let (v, muted) = mic.unwrap();
                     let device = device(SOURCE, "Microphone");
-                    osd(&tx, if muted {
-                        Osd::Muted { icon: icon::MIC_OFF, device }
-                    } else {
-                        Osd::Level { icon: icon::MIC, percent: v, device }
-                    });
+                    osd(
+                        &tx,
+                        if muted {
+                            Osd::Muted {
+                                icon: icon::MIC_OFF,
+                                device,
+                            }
+                        } else {
+                            Osd::Level {
+                                icon: icon::MIC,
+                                percent: v,
+                                device,
+                            }
+                        },
+                    );
                 }
             }
             let _ = child.wait();
@@ -131,16 +159,32 @@ fn sysfs(tx: Tx) {
         });
         if changed(&mut bright, pct) {
             let percent = bright.unwrap();
-            osd(&tx, Osd::Level { icon: icon::BRIGHTNESS, percent, device: "Built-in display".into() });
+            osd(
+                &tx,
+                Osd::Level {
+                    icon: icon::BRIGHTNESS,
+                    percent,
+                    device: "Built-in display".into(),
+                },
+            );
         }
 
         let online = ac.as_ref().and_then(|p| read(p.join("online")));
         if changed(&mut plugged, online) {
-            osd(&tx, if plugged.as_deref() == Some("1") {
-                Osd::Status { icon: icon::PLUG, text: "Plug in".into() }
-            } else {
-                Osd::Status { icon: icon::BATTERY, text: "On battery".into() }
-            });
+            osd(
+                &tx,
+                if plugged.as_deref() == Some("1") {
+                    Osd::Status {
+                        icon: icon::PLUG,
+                        text: "Plug in".into(),
+                    }
+                } else {
+                    Osd::Status {
+                        icon: icon::BATTERY,
+                        text: "On battery".into(),
+                    }
+                },
+            );
         }
         thread::sleep(Duration::from_millis(200));
     }

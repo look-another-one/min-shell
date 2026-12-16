@@ -57,10 +57,16 @@ struct Watcher {
 
 #[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
 impl Watcher {
-    fn register_status_notifier_item(&mut self, service: &str, #[zbus(header)] header: zbus::message::Header<'_>) {
+    fn register_status_notifier_item(
+        &mut self,
+        service: &str,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) {
         // apps send either their bus name, or only an object path on the calling connection
         let item = if service.starts_with('/') {
-            let Some(sender) = header.sender() else { return };
+            let Some(sender) = header.sender() else {
+                return;
+            };
             (sender.to_string(), service.to_string())
         } else {
             (service.to_string(), "/StatusNotifierItem".to_string())
@@ -75,7 +81,12 @@ impl Watcher {
 
     #[zbus(property)]
     fn registered_status_notifier_items(&self) -> Vec<String> {
-        self.items.lock().unwrap().iter().map(|(s, p)| format!("{s}{p}")).collect()
+        self.items
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(s, p)| format!("{s}{p}"))
+            .collect()
     }
 
     #[zbus(property)]
@@ -90,7 +101,10 @@ impl Watcher {
 }
 
 fn string<'a>(props: &'a HashMap<String, OwnedValue>, key: &str) -> &'a str {
-    props.get(key).and_then(|v| v.downcast_ref::<&str>().ok()).unwrap_or_default()
+    props
+        .get(key)
+        .and_then(|v| v.downcast_ref::<&str>().ok())
+        .unwrap_or_default()
 }
 
 /// The largest of the raw images an item sends: (width, height, ARGB bytes).
@@ -108,7 +122,11 @@ fn pixmap(value: Option<&OwnedValue>) -> Option<(u32, u32, Vec<u8>)> {
                 .iter()
                 .filter_map(|b| b.downcast_ref::<u8>().ok())
                 .collect();
-            Some((u32::try_from(width).ok()?, u32::try_from(height).ok()?, bytes))
+            Some((
+                u32::try_from(width).ok()?,
+                u32::try_from(height).ok()?,
+                bytes,
+            ))
         })
         .max_by_key(|p| p.0)
 }
@@ -117,7 +135,9 @@ fn render(width: u32, height: u32, mut bytes: Vec<u8>) -> Option<Icon> {
     // network order ARGB to the BGRA that GPUI draws
     bytes.chunks_exact_mut(4).for_each(<[u8]>::reverse);
     let buffer = image::RgbaImage::from_raw(width, height, bytes)?;
-    Some(Icon::Pixels(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]))))
+    Some(Icon::Pixels(Arc::new(RenderImage::new(vec![
+        image::Frame::new(buffer),
+    ]))))
 }
 
 /// Looks for `name` inside the item's private icon directory.
@@ -157,7 +177,11 @@ impl Source {
         Self {
             dir: string(props, "IconThemePath").to_string(),
             // a named icon wins, so skip decoding the raw one
-            pixels: if name.is_empty() { pixmap(props.get(pixels)) } else { None },
+            pixels: if name.is_empty() {
+                pixmap(props.get(pixels))
+            } else {
+                None
+            },
             name,
         }
     }
@@ -166,7 +190,9 @@ impl Source {
         if let Some((w, h, bytes)) = &self.pixels {
             return render(*w, *h, bytes.clone());
         }
-        let private = (!self.dir.is_empty()).then(|| in_dir(Path::new(&self.dir), &self.name, 4)).flatten();
+        let private = (!self.dir.is_empty())
+            .then(|| in_dir(Path::new(&self.dir), &self.name, 4))
+            .flatten();
         private
             .or_else(|| find_icon(&self.name, theme))
             .or_else(|| find_icon("application-x-executable", theme))
@@ -174,8 +200,18 @@ impl Source {
     }
 }
 
-fn properties(conn: &Connection, service: &str, path: &str) -> zbus::Result<HashMap<String, OwnedValue>> {
-    let reply = conn.call_method(Some(service), path, Some("org.freedesktop.DBus.Properties"), "GetAll", &(ITEM,))?;
+fn properties(
+    conn: &Connection,
+    service: &str,
+    path: &str,
+) -> zbus::Result<HashMap<String, OwnedValue>> {
+    let reply = conn.call_method(
+        Some(service),
+        path,
+        Some("org.freedesktop.DBus.Properties"),
+        "GetAll",
+        &(ITEM,),
+    )?;
     let body = reply.body();
     Ok(body.deserialize()?)
 }
@@ -195,7 +231,12 @@ fn alive(conn: &Connection, service: &str) -> bool {
 fn serve(tx: &UnboundedSender<Msg>) -> Result<(), Box<dyn Error>> {
     let items = Registry::default();
     let conn = zbus::blocking::connection::Builder::session()?
-        .serve_at("/StatusNotifierWatcher", Watcher { items: items.clone() })?
+        .serve_at(
+            "/StatusNotifierWatcher",
+            Watcher {
+                items: items.clone(),
+            },
+        )?
         // fails while another bar holds the tray; supervise retries
         .name("org.kde.StatusNotifierWatcher")?
         .build()?;
@@ -224,7 +265,9 @@ fn serve(tx: &UnboundedSender<Msg>) -> Result<(), Box<dyn Error>> {
                 let icon = source.icon(&theme);
                 cache.insert(key.clone(), (source, icon));
             }
-            let Some(icon) = cache[key].1.clone() else { continue };
+            let Some(icon) = cache[key].1.clone() else {
+                continue;
+            };
             let menu = props
                 .get("Menu")
                 .and_then(|v| v.downcast_ref::<&ObjectPath>().ok())
@@ -235,7 +278,10 @@ fn serve(tx: &UnboundedSender<Msg>) -> Result<(), Box<dyn Error>> {
                 path: path.clone(),
                 icon,
                 menu,
-                only_menu: props.get("ItemIsMenu").and_then(|v| v.downcast_ref::<bool>().ok()) == Some(true),
+                only_menu: props
+                    .get("ItemIsMenu")
+                    .and_then(|v| v.downcast_ref::<bool>().ok())
+                    == Some(true),
             });
         }
         if list != sent {
@@ -253,16 +299,27 @@ pub fn spawn(tx: UnboundedSender<Msg>) {
 /// `method` is Activate, SecondaryActivate or ContextMenu. Blocks.
 pub fn activate(item: &Item, method: &str) -> zbus::Result<()> {
     Connection::session()?
-        .call_method(Some(item.service.as_str()), item.path.as_str(), Some(ITEM), method, &(0i32, 0i32))
+        .call_method(
+            Some(item.service.as_str()),
+            item.path.as_str(),
+            Some(ITEM),
+            method,
+            &(0i32, 0i32),
+        )
         .map(drop)
 }
 
 fn property<'a, 'v>(props: &'a Dict<'_, 'v>, key: &str) -> Option<&'a Value<'v>> {
-    props.iter().find(|(k, _)| k.downcast_ref::<&str>().is_ok_and(|k| k == key)).map(|(_, v)| v)
+    props
+        .iter()
+        .find(|(k, _)| k.downcast_ref::<&str>().is_ok_and(|k| k == key))
+        .map(|(_, v)| v)
 }
 
 fn text<'a>(props: &'a Dict<'_, '_>, key: &str) -> &'a str {
-    property(props, key).and_then(|v| v.downcast_ref::<&str>().ok()).unwrap_or_default()
+    property(props, key)
+        .and_then(|v| v.downcast_ref::<&str>().ok())
+        .unwrap_or_default()
 }
 
 fn flag(props: &Dict<'_, '_>, key: &str) -> Option<bool> {
@@ -271,9 +328,15 @@ fn flag(props: &Dict<'_, '_>, key: &str) -> Option<bool> {
 
 /// Adds one `(id, properties, children)` node and everything under it.
 fn walk(node: &Value<'_>, depth: u8, out: &mut Vec<Entry>) {
-    let Ok(node) = node.downcast_ref::<&Structure>() else { return };
-    let [id, props, children] = node.fields() else { return };
-    let (Ok(id), Ok(props)) = (id.downcast_ref::<i32>(), props.downcast_ref::<&Dict>()) else { return };
+    let Ok(node) = node.downcast_ref::<&Structure>() else {
+        return;
+    };
+    let [id, props, children] = node.fields() else {
+        return;
+    };
+    let (Ok(id), Ok(props)) = (id.downcast_ref::<i32>(), props.downcast_ref::<&Dict>()) else {
+        return;
+    };
     if flag(props, "visible") == Some(false) {
         return;
     }
@@ -281,11 +344,15 @@ fn walk(node: &Value<'_>, depth: u8, out: &mut Vec<Entry>) {
     out.push(Entry {
         id,
         // "_" marks a keyboard mnemonic, "__" is a real underscore
-        label: text(props, "label").replace("__", "\0").replace('_', "").replace('\0', "_"),
+        label: text(props, "label")
+            .replace("__", "\0")
+            .replace('_', "")
+            .replace('\0', "_"),
         depth,
         enabled: flag(props, "enabled") != Some(false),
         separator: text(props, "type") == "separator",
-        checked: property(props, "toggle-state").and_then(|v| v.downcast_ref::<i32>().ok()) == Some(1),
+        checked: property(props, "toggle-state").and_then(|v| v.downcast_ref::<i32>().ok())
+            == Some(1),
         submenu,
     });
     if submenu && let Ok(children) = children.downcast_ref::<&Array>() {
@@ -300,10 +367,17 @@ pub fn menu(service: &str, path: &str) -> zbus::Result<Vec<Entry>> {
     let conn = Connection::session()?;
     // some apps only fill the menu after this; not all of them implement it
     let _ = conn.call_method(Some(service), path, Some(DBUSMENU), "AboutToShow", &(0i32,));
-    let reply = conn.call_method(Some(service), path, Some(DBUSMENU), "GetLayout", &(0i32, -1i32, Vec::<&str>::new()))?;
+    let reply = conn.call_method(
+        Some(service),
+        path,
+        Some(DBUSMENU),
+        "GetLayout",
+        &(0i32, -1i32, Vec::<&str>::new()),
+    )?;
     let body = reply.body();
     // (revision, root node); the root itself is not a menu line
-    let (_, (_, _, children)): (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)) = body.deserialize()?;
+    let (_, (_, _, children)): (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)) =
+        body.deserialize()?;
     let mut entries = Vec::new();
     for child in &children {
         walk(child, 0, &mut entries);
@@ -314,6 +388,12 @@ pub fn menu(service: &str, path: &str) -> zbus::Result<Vec<Entry>> {
 /// Tells the app a menu line was chosen. Blocks.
 pub fn click(service: &str, path: &str, id: i32) -> zbus::Result<()> {
     Connection::session()?
-        .call_method(Some(service), path, Some(DBUSMENU), "Event", &(id, "clicked", Value::from(0i32), 0u32))
+        .call_method(
+            Some(service),
+            path,
+            Some(DBUSMENU),
+            "Event",
+            &(id, "clicked", Value::from(0i32), 0u32),
+        )
         .map(drop)
 }

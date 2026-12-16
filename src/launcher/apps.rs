@@ -74,7 +74,10 @@ pub fn load() -> Vec<App> {
             icon,
             keywords,
             // drop field codes such as %u and %F
-            exec: exec.into_iter().filter(|a| !(a.len() == 2 && a.starts_with('%'))).collect(),
+            exec: exec
+                .into_iter()
+                .filter(|a| !(a.len() == 2 && a.starts_with('%')))
+                .collect(),
             dir: e.path().map(Into::into),
             terminal: e.terminal(),
         });

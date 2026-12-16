@@ -71,8 +71,12 @@ pub fn start(cx: &mut App) {
             // Open a bar for every monitor that lacks one, drop bars of unplugged ones.
             // Stats arrive every second, so a display GPUI learns about late is retried.
             let (names, displays) = cx.update(|cx| {
-                let names: Vec<String> =
-                    state.read(cx).monitors.iter().map(|m| m.name.clone()).collect();
+                let names: Vec<String> = state
+                    .read(cx)
+                    .monitors
+                    .iter()
+                    .map(|m| m.name.clone())
+                    .collect();
                 let displays: Vec<(Uuid, DisplayId)> = cx
                     .displays()
                     .iter()

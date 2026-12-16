@@ -33,7 +33,11 @@ pub const COMPACT: (f32, f32) = (176., 60.);
 #[derive(Clone)]
 pub enum Osd {
     /// Volume, microphone, brightness: device name, percentage and meter.
-    Level { icon: &'static str, percent: u32, device: String },
+    Level {
+        icon: &'static str,
+        percent: u32,
+        device: String,
+    },
     /// Same layout with an empty meter and "Muted".
     Muted { icon: &'static str, device: String },
     /// Small one-line OSD: power profile, charger.
@@ -80,7 +84,13 @@ fn frame() -> Div {
         .font_family(FONT)
 }
 
-fn level(glyph: &'static str, value: String, value_color: u32, fill: Option<u32>, device: &str) -> Div {
+fn level(
+    glyph: &'static str,
+    value: String,
+    value_color: u32,
+    fill: Option<u32>,
+    device: &str,
+) -> Div {
     let heading = div()
         .w_full()
         .flex()
@@ -89,22 +99,51 @@ fn level(glyph: &'static str, value: String, value_color: u32, fill: Option<u32>
         .gap(px(8.))
         .line_height(px(16.))
         .font_weight(FontWeight::BOLD)
-        .child(div().min_w_0().truncate().text_size(px(12.)).text_color(rgb(TEXT)).child(device.to_string()))
-        .child(div().flex_none().text_size(px(11.)).text_color(rgb(value_color)).child(value));
-    let meter = div().w_full().h(px(5.)).bg(rgb(TRACK)).children(
-        fill.map(|p| div().h_full().w(relative(p.min(100) as f32 / 100.)).bg(rgb(GREEN))),
-    );
-    frame()
-        .child(glyph_slot(glyph, 42., fill.is_some()))
-        .child(div().flex_1().min_w_0().flex().flex_col().gap(px(8.)).child(heading).child(meter))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(px(12.))
+                .text_color(rgb(TEXT))
+                .child(device.to_string()),
+        )
+        .child(
+            div()
+                .flex_none()
+                .text_size(px(11.))
+                .text_color(rgb(value_color))
+                .child(value),
+        );
+    let meter = div()
+        .w_full()
+        .h(px(5.))
+        .bg(rgb(TRACK))
+        .children(fill.map(|p| {
+            div()
+                .h_full()
+                .w(relative(p.min(100) as f32 / 100.))
+                .bg(rgb(GREEN))
+        }));
+    frame().child(glyph_slot(glyph, 42., fill.is_some())).child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(heading)
+            .child(meter),
+    )
 }
 
 impl Render for OsdView {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         match &self.osd {
-            Osd::Level { icon, percent, device } => {
-                level(icon, format!("{percent}%"), GREEN, Some(*percent), device)
-            }
+            Osd::Level {
+                icon,
+                percent,
+                device,
+            } => level(icon, format!("{percent}%"), GREEN, Some(*percent), device),
             Osd::Muted { icon, device } => level(icon, "Muted".into(), SOFT, None, device),
             Osd::Status { icon, text } => frame().child(glyph_slot(icon, 36., true)).child(
                 div()

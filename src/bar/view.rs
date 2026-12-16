@@ -64,17 +64,35 @@ pub struct Bar {
 }
 
 impl Bar {
-    pub fn new(output: String, display: DisplayId, state: Entity<State>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        output: String,
+        display: DisplayId,
+        state: Entity<State>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        Self { output, display, state }
+        Self {
+            output,
+            display,
+            state,
+        }
     }
 
     /// Left click activates the item (or opens its menu if it cannot be activated),
     /// middle click is the secondary action, right click opens the menu.
-    fn tray_click(&mut self, item: tray::Item, button: MouseButton, x: Pixels, width: Pixels, cx: &mut Context<Self>) {
+    fn tray_click(
+        &mut self,
+        item: tray::Item,
+        button: MouseButton,
+        x: Pixels,
+        width: Pixels,
+        cx: &mut Context<Self>,
+    ) {
         // a click on the item whose menu is open only closes it
         if let Some((service, window)) = self.state.update(cx, |s, _| s.menu.take()) {
-            let was_open = window.update(cx, |_, window, _| window.remove_window()).is_ok();
+            let was_open = window
+                .update(cx, |_, window, _| window.remove_window())
+                .is_ok();
             if was_open && service == item.service {
                 return;
             }
@@ -105,11 +123,16 @@ impl Bar {
                         .ok()
                 })
                 .await;
-            let (Some(entries), Some(path)) = (entries, item.menu) else { return };
+            let (Some(entries), Some(path)) = (entries, item.menu) else {
+                return;
+            };
             let service = item.service.clone();
-            let opening = cx.update(|cx| menu::open(display, (item.service, path), entries, x, width, cx));
+            let opening =
+                cx.update(|cx| menu::open(display, (item.service, path), entries, x, width, cx));
             match opening.await {
-                Ok(window) => cx.update(|cx| state.update(cx, |s, _| s.menu = Some((service, window.into())))),
+                Ok(window) => {
+                    cx.update(|cx| state.update(cx, |s, _| s.menu = Some((service, window.into()))))
+                }
                 Err(e) => eprintln!("cannot open tray menu: {e}"),
             }
         })
@@ -141,10 +164,12 @@ fn icon(glyph: &'static str, color: u32) -> Div {
 
 fn reading(glyph: &'static str, color: u32, value: String) -> Div {
     let text = if color == GREEN { GREEN } else { TEXT };
-    chip()
-        .gap(px(6.))
-        .child(icon(glyph, color))
-        .child(div().font_weight(FontWeight::BOLD).text_color(rgb(text)).child(value))
+    chip().gap(px(6.)).child(icon(glyph, color)).child(
+        div()
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(text))
+            .child(value),
+    )
 }
 
 /// A tag number followed by one icon per program on it.
@@ -168,7 +193,9 @@ fn tag_chip(tag: &mango::Tag, clients: &[&mango::Client]) -> Div {
 
     chip()
         .cursor_pointer()
-        .when(tag.active, |d| d.bg(rgb(ACTIVE_BG)).border_color(rgb(ACTIVE_BORDER)))
+        .when(tag.active, |d| {
+            d.bg(rgb(ACTIVE_BG)).border_color(rgb(ACTIVE_BORDER))
+        })
         .when(tag.urgent, |d| d.border_color(rgb(URGENT)))
         .child(
             div()
@@ -183,11 +210,21 @@ fn tag_chip(tag: &mango::Tag, clients: &[&mango::Client]) -> Div {
                 .gap(px(3.))
                 .children(app.icon.clone().map(|p| img(p).size(px(APP_ICON))))
                 .when(n > 1, |d| {
-                    d.child(div().text_size(px(10.)).text_color(rgb(SOFT)).child(format!("×{n}")))
+                    d.child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(SOFT))
+                            .child(format!("×{n}")),
+                    )
                 })
         }))
         .when(more > 0, |d| {
-            d.child(div().text_size(px(10.)).text_color(rgb(SOFT)).child(format!("+{more}")))
+            d.child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(SOFT))
+                    .child(format!("+{more}")),
+            )
         })
 }
 
@@ -218,9 +255,11 @@ impl Render for Bar {
                     return None;
                 }
                 let (output, index) = (self.output.clone(), tag.index);
-                Some(tag_chip(tag, &clients).on_mouse_down(MouseButton::Left, move |_, _, _| {
-                    mango::view_tag(&output, index)
-                }))
+                Some(
+                    tag_chip(tag, &clients).on_mouse_down(MouseButton::Left, move |_, _, _| {
+                        mango::view_tag(&output, index)
+                    }),
+                )
             })
             .collect();
         // the overview replaces the tags with one label
@@ -243,35 +282,76 @@ impl Render for Bar {
             .gap(px(4.))
             .children(chips)
             .when(!title.is_empty(), |d| {
-                d.child(div().flex_none().w(px(1.)).h(px(18.)).mx(px(6.)).bg(rgb(BORDER)))
-                    .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::BOLD).child(title))
+                d.child(
+                    div()
+                        .flex_none()
+                        .w(px(1.))
+                        .h(px(18.))
+                        .mx(px(6.))
+                        .bg(rgb(BORDER)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(FontWeight::BOLD)
+                        .child(title),
+                )
             });
 
         // laid over the whole bar, so it stays centred whatever the sides hold
-        let clock = div().absolute().inset_0().flex().items_center().justify_center().child(
-            chip()
-                .gap(px(10.))
-                .px(px(12.))
-                .child(div().font_weight(FontWeight::BOLD).text_color(rgb(GREEN)).child(s.time.clone()))
-                .child(div().w(px(1.)).h(px(14.)).bg(rgb(BORDER)))
-                .child(s.date.clone()),
-        );
+        let clock = div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                chip()
+                    .gap(px(10.))
+                    .px(px(12.))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(GREEN))
+                            .child(s.time.clone()),
+                    )
+                    .child(div().w(px(1.)).h(px(14.)).bg(rgb(BORDER)))
+                    .child(s.date.clone()),
+            );
 
         let temp = s.temp.map(|t| {
-            reading(glyph::TEMP, if t >= 80 { URGENT } else { SOFT }, format!("{t}°"))
+            reading(
+                glyph::TEMP,
+                if t >= 80 { URGENT } else { SOFT },
+                format!("{t}°"),
+            )
         });
         let battery = s.battery.map(|(percent, plugged)| {
-            let color = if percent <= 20 && !plugged { URGENT } else { GREEN };
-            reading(if plugged { glyph::CHARGING } else { glyph::BATTERY }, color, format!("{percent}%"))
-                .cursor_pointer()
-                .on_mouse_down(MouseButton::Right, |_, _, _| {
-                    // the OSD watcher sees the change and shows it
-                    std::thread::spawn(|| {
-                        if let Err(e) = next_profile() {
-                            eprintln!("power profile: {e}");
-                        }
-                    });
-                })
+            let color = if percent <= 20 && !plugged {
+                URGENT
+            } else {
+                GREEN
+            };
+            reading(
+                if plugged {
+                    glyph::CHARGING
+                } else {
+                    glyph::BATTERY
+                },
+                color,
+                format!("{percent}%"),
+            )
+            .cursor_pointer()
+            .on_mouse_down(MouseButton::Right, |_, _, _| {
+                // the OSD watcher sees the change and shows it
+                std::thread::spawn(|| {
+                    if let Err(e) = next_profile() {
+                        eprintln!("power profile: {e}");
+                    }
+                });
+            })
         });
 
         let net = if s.wifi {
@@ -281,8 +361,16 @@ impl Render for Bar {
         } else {
             icon(glyph::WIFI_OFF, SOFT)
         };
-        let bluetooth = if s.bluetooth { glyph::BLUETOOTH } else { glyph::BLUETOOTH_OFF };
-        let volume = if s.muted { glyph::VOLUME_OFF } else { glyph::VOLUME };
+        let bluetooth = if s.bluetooth {
+            glyph::BLUETOOTH
+        } else {
+            glyph::BLUETOOTH_OFF
+        };
+        let volume = if s.muted {
+            glyph::VOLUME_OFF
+        } else {
+            glyph::VOLUME
+        };
         let line = window.line_height();
 
         let toggles = chip()
@@ -292,7 +380,10 @@ impl Render for Bar {
                 net.cursor_pointer()
                     .on_mouse_down(MouseButton::Left, |_, _, _| ipc::send("net")),
             )
-            .child(icon(bluetooth, if s.bluetooth_connected { GREEN } else { SOFT }))
+            .child(icon(
+                bluetooth,
+                if s.bluetooth_connected { GREEN } else { SOFT },
+            ))
             .child(
                 icon(volume, SOFT)
                     .cursor_pointer()
@@ -324,7 +415,13 @@ impl Render for Bar {
                 .cursor_pointer()
                 .child(picture.size(px(APP_ICON)))
                 .on_any_mouse_down(cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                    this.tray_click(item.clone(), e.button, e.position.x, window.viewport_size().width, cx)
+                    this.tray_click(
+                        item.clone(),
+                        e.button,
+                        e.position.x,
+                        window.viewport_size().width,
+                        cx,
+                    )
                 }))
         });
         let buttons: Vec<_> = buttons.collect();

@@ -94,9 +94,10 @@ pub fn start(cx: &mut App) {
                 let h = shown.len() as f32 * (view::TOAST_H + view::GAP) - view::GAP;
                 let tx = tx.clone();
                 toasts = cx
-                    .open_window(options(Anchor::TOP | Anchor::RIGHT, view::TOAST_W, h), |_, cx| {
-                        cx.new(|_| Toasts { notes: shown, tx })
-                    })
+                    .open_window(
+                        options(Anchor::TOP | Anchor::RIGHT, view::TOAST_W, h),
+                        |_, cx| cx.new(|_| Toasts { notes: shown, tx }),
+                    )
                     .await
                     .ok();
             }

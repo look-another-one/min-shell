@@ -1,12 +1,18 @@
 /// Evaluate + - * / % ^ ( ) and `x` as multiply. None if `input` is not maths.
 pub fn eval(input: &str) -> Option<String> {
-    let s: String = input.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+    let s: String = input
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != ',')
+        .collect();
     if !s.starts_with(|c: char| c.is_ascii_digit() || "(-.".contains(c)) {
         return None;
     }
     // keep showing a result while the next number is still being typed
     let s = s.trim_end_matches(['+', '-', '*', 'x', '/', '%', '^', '(']);
-    let mut p = Parser { s: s.as_bytes(), i: 0 };
+    let mut p = Parser {
+        s: s.as_bytes(),
+        i: 0,
+    };
     let v = p.sum()?;
     if p.i < p.s.len() || !v.is_finite() {
         return None;
@@ -86,7 +92,10 @@ impl Parser<'_> {
         }
         let start = self.i;
         while self.eat(b"0123456789.").is_some() {}
-        std::str::from_utf8(&self.s[start..self.i]).ok()?.parse().ok()
+        std::str::from_utf8(&self.s[start..self.i])
+            .ok()?
+            .parse()
+            .ok()
     }
 }
 

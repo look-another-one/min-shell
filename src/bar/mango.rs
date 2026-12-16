@@ -50,7 +50,9 @@ fn monitor(v: &Value) -> Monitor {
         name: text(&v["name"]),
         title: text(&v["active_client"]["title"]),
         // Mango reports the single tag 0 while the overview is open
-        overview: array(&v["active_tags"]).iter().any(|t| t.as_u64() == Some(0)),
+        overview: array(&v["active_tags"])
+            .iter()
+            .any(|t| t.as_u64() == Some(0)),
         tags: array(&v["tags"])
             .iter()
             .map(|t| Tag {

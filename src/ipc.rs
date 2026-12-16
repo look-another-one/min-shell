@@ -69,7 +69,9 @@ pub fn serve(cx: &mut App, listener: UnixListener) {
             let window: gpui::Result<AnyWindowHandle> = match command.as_str() {
                 "launcher" => {
                     let list = apps.borrow().clone();
-                    cx.update(|cx| launcher::open(list, cx)).await.map(Into::into)
+                    cx.update(|cx| launcher::open(list, cx))
+                        .await
+                        .map(Into::into)
                 }
                 "clip" => cx.update(clipboard::open).await.map(Into::into),
                 "net" => cx.update(network::open).await.map(Into::into),

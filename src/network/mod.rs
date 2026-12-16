@@ -2,8 +2,8 @@ mod nm;
 mod ui;
 
 use gpui::{
-    App, AppContext, Bounds, Result, Task, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
-    WindowOptions,
+    App, AppContext, Bounds, Result, Task, WindowBackgroundAppearance, WindowBounds, WindowHandle,
+    WindowKind, WindowOptions,
     layer_shell::{KeyboardInteractivity, Layer, LayerShellOptions},
     point, px, size,
 };
@@ -26,5 +26,7 @@ pub fn open(cx: &mut App) -> Task<Result<WindowHandle<ui::NetMan>>> {
         }),
         ..Default::default()
     };
-    cx.open_window(options, |window, cx| cx.new(|cx| ui::NetMan::new(window, cx)))
+    cx.open_window(options, |window, cx| {
+        cx.new(|cx| ui::NetMan::new(window, cx))
+    })
 }

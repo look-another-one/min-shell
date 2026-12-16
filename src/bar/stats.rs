@@ -2,7 +2,13 @@
 
 use super::Msg;
 use futures::channel::mpsc::UnboundedSender;
-use std::{fs, path::{Path, PathBuf}, process::Command, thread, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    thread,
+    time::Duration,
+};
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Stats {
@@ -50,7 +56,10 @@ fn clock() -> (String, String) {
     let half = if tm.tm_hour < 12 { "AM" } else { "PM" };
     (
         format!("{hour}:{:02} {half}", tm.tm_min),
-        format!("{} {} {}", DAYS[tm.tm_wday as usize], tm.tm_mday, MONTHS[tm.tm_mon as usize]),
+        format!(
+            "{} {} {}",
+            DAYS[tm.tm_wday as usize], tm.tm_mday, MONTHS[tm.tm_mon as usize]
+        ),
     )
 }
 
@@ -88,7 +97,12 @@ fn ram() -> Option<u32> {
 fn cpu_sensor() -> Option<PathBuf> {
     entries("/sys/class/hwmon")
         .into_iter()
-        .find(|p| matches!(read(p.join("name")).as_deref(), Some("k10temp" | "coretemp")))
+        .find(|p| {
+            matches!(
+                read(p.join("name")).as_deref(),
+                Some("k10temp" | "coretemp")
+            )
+        })
         .map(|p| p.join("temp1_input"))
 }
 
@@ -130,9 +144,10 @@ fn bluetooth() -> bool {
 
 /// The kernel lists every live link next to its adapter, as "hci0:<handle>".
 fn bluetooth_connected() -> bool {
-    entries("/sys/class/bluetooth")
-        .iter()
-        .any(|p| p.file_name().is_some_and(|n| n.to_string_lossy().contains(':')))
+    entries("/sys/class/bluetooth").iter().any(|p| {
+        p.file_name()
+            .is_some_and(|n| n.to_string_lossy().contains(':'))
+    })
 }
 
 fn muted() -> bool {

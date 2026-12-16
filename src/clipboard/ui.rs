@@ -1,4 +1,7 @@
-use super::{clip, store::{self, Item}};
+use super::{
+    clip,
+    store::{self, Item},
+};
 use gpui::{layer_shell::*, prelude::*, *};
 
 const BG: u32 = 0x1b1f21;
@@ -28,8 +31,17 @@ pub struct History {
 }
 
 fn title(i: &Item) -> String {
-    if i.is_image() { return "Image".into() }
-    i.body.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("(blank)").chars().take(23).collect()
+    if i.is_image() {
+        return "Image".into();
+    }
+    i.body
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("(blank)")
+        .chars()
+        .take(23)
+        .collect()
 }
 
 fn age(t: i64) -> String {
@@ -44,7 +56,13 @@ fn age(t: i64) -> String {
 impl History {
     fn visible(&self) -> Vec<&Item> {
         let q = self.query.to_lowercase();
-        self.items.iter().filter(|i| match self.filter { 1 => !i.is_image(), 2 => i.is_image(), _ => true })
+        self.items
+            .iter()
+            .filter(|i| match self.filter {
+                1 => !i.is_image(),
+                2 => i.is_image(),
+                _ => true,
+            })
             .filter(|i| q.is_empty() || (!i.is_image() && i.body.to_lowercase().contains(&q)))
             .collect()
     }
@@ -76,7 +94,11 @@ impl History {
 
     fn step(&mut self, down: bool) {
         let last = self.visible().len().saturating_sub(1);
-        self.selected = if down { (self.selected + 1).min(last) } else { self.selected.saturating_sub(1) };
+        self.selected = if down {
+            (self.selected + 1).min(last)
+        } else {
+            self.selected.saturating_sub(1)
+        };
         self.scroll.scroll_to_item(self.selected);
     }
 
@@ -105,10 +127,22 @@ impl History {
                 "down" => self.step(true),
                 "up" => self.step(false),
                 "tab" => self.tab(1),
-                "backspace" => { self.query.pop(); self.selected = 0; self.scroll.scroll_to_item(0) }
-                "u" if ctrl => { self.query.clear(); self.selected = 0; self.scroll.scroll_to_item(0) }
+                "backspace" => {
+                    self.query.pop();
+                    self.selected = 0;
+                    self.scroll.scroll_to_item(0)
+                }
+                "u" if ctrl => {
+                    self.query.clear();
+                    self.selected = 0;
+                    self.scroll.scroll_to_item(0)
+                }
                 _ if !ctrl && !k.modifiers.alt && !k.modifiers.platform => {
-                    if let Some(c) = k.key_char.as_ref().filter(|c| !c.chars().all(char::is_control)) {
+                    if let Some(c) = k
+                        .key_char
+                        .as_ref()
+                        .filter(|c| !c.chars().all(char::is_control))
+                    {
                         self.query.push_str(c);
                         self.selected = 0;
                         self.scroll.scroll_to_item(0);
@@ -177,40 +211,48 @@ impl Render for History {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let list = self.visible();
 
-        let tabs = ["All items", "Text", "Images"].into_iter().enumerate().map(|(n, label)| {
-            div()
-                .id(("tab", n))
-                .flex_1()
-                .h(px(26.))
-                .flex()
-                .justify_center()
-                .items_center()
-                
-                .when(n == self.filter, |d| d.bg(rgb(0x262c2e)).border_1().border_color(rgb(LINE)))
-                .child(label)
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.filter = n;
-                    s.selected = 0;
-                    s.scroll.scroll_to_item(0);
-                    cx.notify();
-                }))
-        });
+        let tabs = ["All items", "Text", "Images"]
+            .into_iter()
+            .enumerate()
+            .map(|(n, label)| {
+                div()
+                    .id(("tab", n))
+                    .flex_1()
+                    .h(px(26.))
+                    .flex()
+                    .justify_center()
+                    .items_center()
+                    .when(n == self.filter, |d| {
+                        d.bg(rgb(0x262c2e)).border_1().border_color(rgb(LINE))
+                    })
+                    .child(label)
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.filter = n;
+                        s.selected = 0;
+                        s.scroll.scroll_to_item(0);
+                        cx.notify();
+                    }))
+            });
 
         let row = |n: usize, item: &Item, cx: &mut Context<Self>| {
             let on = n == self.selected;
             let icon = div()
                 .size(px(30.))
                 .flex_none()
-                
                 .overflow_hidden()
                 .bg(rgb(0x262c2e))
                 .flex()
                 .justify_center()
                 .items_center();
             let icon = if item.is_image() {
-                icon.child(img(store::image_path(&item.body)).size_full().object_fit(ObjectFit::Cover))
+                icon.child(
+                    img(store::image_path(&item.body))
+                        .size_full()
+                        .object_fit(ObjectFit::Cover),
+                )
             } else {
-                icon.text_color(rgb(if on { ACCENT } else { MUTED })).child("≡")
+                icon.text_color(rgb(if on { ACCENT } else { MUTED }))
+                    .child("≡")
             };
             div()
                 .id(("row", n))
@@ -220,7 +262,6 @@ impl Render for History {
                 .flex()
                 .items_center()
                 .gap(px(9.))
-                
                 .border_1()
                 .border_color(rgba(0))
                 .when(on, |d| d.bg(rgb(SEL)).border_color(rgb(0x55704f)))
@@ -231,13 +272,20 @@ impl Render for History {
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .child(title(item))
-                        .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(if item.is_image() {
-                            item.mime[6..].to_uppercase()
-                        } else {
-                            "Plain text".into()
-                        })),
+                        .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(
+                            if item.is_image() {
+                                item.mime[6..].to_uppercase()
+                            } else {
+                                "Plain text".into()
+                            },
+                        )),
                 )
-                .child(div().text_size(px(11.)).text_color(rgb(if on { ACCENT } else { MUTED })).child(age(item.time)))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(if on { ACCENT } else { MUTED }))
+                        .child(age(item.time)),
+                )
                 .on_click(cx.listener(move |s, e: &ClickEvent, window, cx| {
                     s.selected = n;
                     s.scroll.scroll_to_item(n);
@@ -256,21 +304,31 @@ impl Render for History {
             .border_r_1()
             .border_color(rgb(LINE))
             .child(
-                div().h(px(68.)).p(px(15.)).border_b_1().border_color(rgb(LINE)).child(
-                    div()
-                        .h(px(38.))
-                        .px(px(12.))
-                        .flex()
-                        .items_center()
-                        
-                        .bg(rgb(WELL))
-                        .border_1()
-                        .border_color(rgb(if self.searching { ACCENT } else { LINE }))
-                        .when(self.query.is_empty() && !self.searching, |d| d.text_color(rgb(MUTED)).child("Press f to search"))
-                        .when(!self.query.is_empty() || self.searching, |d| {
-                            d.child(format!("{}{}", self.query, if self.searching { "▏" } else { "" }))
-                        }),
-                ),
+                div()
+                    .h(px(68.))
+                    .p(px(15.))
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .child(
+                        div()
+                            .h(px(38.))
+                            .px(px(12.))
+                            .flex()
+                            .items_center()
+                            .bg(rgb(WELL))
+                            .border_1()
+                            .border_color(rgb(if self.searching { ACCENT } else { LINE }))
+                            .when(self.query.is_empty() && !self.searching, |d| {
+                                d.text_color(rgb(MUTED)).child("Press f to search")
+                            })
+                            .when(!self.query.is_empty() || self.searching, |d| {
+                                d.child(format!(
+                                    "{}{}",
+                                    self.query,
+                                    if self.searching { "▏" } else { "" }
+                                ))
+                            }),
+                    ),
             )
             .child(
                 div()
@@ -298,8 +356,16 @@ impl Render for History {
                                         div()
                                             .id("clear")
                                             .cursor_pointer()
-                                            .text_color(rgb(if self.confirm == Confirm::Clear { 0xf08080 } else { ACCENT }))
-                                            .child(if self.confirm == Confirm::Clear { "Confirm clear?" } else { "Clear history" })
+                                            .text_color(rgb(if self.confirm == Confirm::Clear {
+                                                0xf08080
+                                            } else {
+                                                ACCENT
+                                            }))
+                                            .child(if self.confirm == Confirm::Clear {
+                                                "Confirm clear?"
+                                            } else {
+                                                "Clear history"
+                                            })
                                             .on_click(cx.listener(|s, _, _, cx| {
                                                 if s.confirm == Confirm::Clear {
                                                     s.clear_now();
@@ -324,12 +390,18 @@ impl Render for History {
                     ),
             );
 
-        let right = div().flex_1().h_full().p(px(20.)).flex().flex_col().gap(px(14.)).overflow_hidden();
+        let right = div()
+            .flex_1()
+            .h_full()
+            .p(px(20.))
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .overflow_hidden();
         let well = div()
             .flex_1()
             .min_h_0()
             .overflow_hidden()
-            
             .bg(rgb(WELL))
             .border_1()
             .border_color(rgb(LINE))
@@ -339,13 +411,24 @@ impl Render for History {
                 let (body, info) = if item.is_image() {
                     let path = store::image_path(&item.body);
                     let kb = std::fs::metadata(&path).map_or(0, |m| m.len() / 1024);
-                    (well.child(img(path).size_full().object_fit(ObjectFit::Contain)), format!("{} · {kb} KB", item.mime))
+                    (
+                        well.child(img(path).size_full().object_fit(ObjectFit::Contain)),
+                        format!("{} · {kb} KB", item.mime),
+                    )
                 } else {
                     let shown: String = item.body.chars().take(3000).collect();
-                    (well.child(shown), format!("Plain text · {} characters", item.body.chars().count()))
+                    (
+                        well.child(shown),
+                        format!("Plain text · {} characters", item.body.chars().count()),
+                    )
                 };
                 right
-                    .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).child(title(item)))
+                    .child(
+                        div()
+                            .text_size(px(20.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(title(item)),
+                    )
                     .child(body)
                     .child(
                         div()
@@ -361,13 +444,21 @@ impl Render for History {
                 .justify_center()
                 .items_center()
                 .child("Nothing to preview")
-                .child(div().text_color(rgb(MUTED)).child("Copy text or an image to start")),
+                .child(
+                    div()
+                        .text_color(rgb(MUTED))
+                        .child("Copy text or an image to start"),
+                ),
         };
 
         let alert = match self.confirm {
             Confirm::None => None,
-            Confirm::Delete(_) => Some("Delete this item? Press d again to delete, Esc to cancel".to_string()),
-            Confirm::Clear => Some("Clear all history? Press Shift+D again to confirm, Esc to cancel".to_string()),
+            Confirm::Delete(_) => {
+                Some("Delete this item? Press d again to delete, Esc to cancel".to_string())
+            }
+            Confirm::Clear => {
+                Some("Clear all history? Press Shift+D again to confirm, Esc to cancel".to_string())
+            }
         };
         let alert = alert.map(|msg| {
             div()
@@ -399,7 +490,15 @@ impl Render for History {
             .text_size(px(13.))
             .text_color(rgb(TEXT))
             .children(alert)
-            .child(div().flex().flex_1().min_h_0().overflow_hidden().child(left).child(right))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(left)
+                    .child(right),
+            )
     }
 }
 
@@ -407,7 +506,10 @@ pub fn open_window(cx: &mut App) -> Task<Result<WindowHandle<History>>> {
     let items = store::all(&store::open()).unwrap_or_default();
     let options = WindowOptions {
         titlebar: None,
-        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.), px(0.)), size(px(880.), px(620.))))),
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(0.), px(0.)),
+            size(px(880.), px(620.)),
+        ))),
         window_background: WindowBackgroundAppearance::Transparent,
         // no anchor = centred
         kind: WindowKind::LayerShell(LayerShellOptions {
@@ -422,7 +524,16 @@ pub fn open_window(cx: &mut App) -> Task<Result<WindowHandle<History>>> {
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
-            History { items, query: String::new(), filter: 0, selected: 0, confirm: Confirm::None, searching: false, scroll: ScrollHandle::new(), focus }
+            History {
+                items,
+                query: String::new(),
+                filter: 0,
+                selected: 0,
+                confirm: Confirm::None,
+                searching: false,
+                scroll: ScrollHandle::new(),
+                focus,
+            }
         })
     })
 }

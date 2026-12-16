@@ -74,12 +74,19 @@ pub fn start(cx: &mut App) {
                         }
                         let (w, h) = data.size();
                         osd = cx
-                            .open_window(options(Anchor::BOTTOM, w, h), move |_, cx| cx.new(|_| OsdView { osd: data }))
+                            .open_window(options(Anchor::BOTTOM, w, h), move |_, cx| {
+                                cx.new(|_| OsdView { osd: data })
+                            })
                             .await
                             .ok()
                             .map(|w| (compact, w));
                     }
-                    after(cx, tx.clone(), Duration::from_millis(1500), Event::HideOsd(generation));
+                    after(
+                        cx,
+                        tx.clone(),
+                        Duration::from_millis(1500),
+                        Event::HideOsd(generation),
+                    );
                 }
                 Event::HideOsd(g) if g == generation => {
                     if let Some((_, w)) = osd.take() {

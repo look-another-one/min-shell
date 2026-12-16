@@ -18,7 +18,12 @@ pub struct Menu {
 impl Menu {
     fn row(&self, ix: usize, entry: &Entry) -> AnyElement {
         if entry.separator {
-            return div().h(px(1.)).my(px(4.)).flex_none().bg(rgb(0x333e42)).into_any_element();
+            return div()
+                .h(px(1.))
+                .my(px(4.))
+                .flex_none()
+                .bg(rgb(0x333e42))
+                .into_any_element();
         }
         let clickable = entry.enabled && !entry.submenu;
         let (service, path, id) = (self.service.clone(), self.path.clone(), entry.id);
@@ -32,18 +37,32 @@ impl Menu {
             .pr(px(10.))
             .pl(px(10. + 12. * entry.depth as f32))
             .text_color(rgb(if clickable { 0xeaf1ed } else { 0x8c9da1 }))
-            .child(div().w(px(10.)).flex_none().text_color(rgb(0xc4f494)).child(if entry.checked { "✓" } else { "" }))
-            .child(div().flex_1().min_w_0().truncate().child(entry.label.clone()))
+            .child(
+                div()
+                    .w(px(10.))
+                    .flex_none()
+                    .text_color(rgb(0xc4f494))
+                    .child(if entry.checked { "✓" } else { "" }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(entry.label.clone()),
+            )
             .when(clickable, |d| {
-                d.cursor_pointer().hover(|s| s.bg(rgb(0x2a382d))).on_click(move |_, window, _| {
-                    let (service, path) = (service.clone(), path.clone());
-                    std::thread::spawn(move || {
-                        if let Err(e) = tray::click(&service, &path, id) {
-                            eprintln!("tray menu: {e}");
-                        }
-                    });
-                    window.remove_window();
-                })
+                d.cursor_pointer()
+                    .hover(|s| s.bg(rgb(0x2a382d)))
+                    .on_click(move |_, window, _| {
+                        let (service, path) = (service.clone(), path.clone());
+                        std::thread::spawn(move || {
+                            if let Err(e) = tray::click(&service, &path, id) {
+                                eprintln!("tray menu: {e}");
+                            }
+                        });
+                        window.remove_window();
+                    })
             })
             .into_any_element()
     }
@@ -51,7 +70,12 @@ impl Menu {
 
 impl Render for Menu {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows: Vec<AnyElement> = self.entries.iter().enumerate().map(|(i, e)| self.row(i, e)).collect();
+        let rows: Vec<AnyElement> = self
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| self.row(i, e))
+            .collect();
         div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|_, e: &KeyDownEvent, window, _| {
@@ -120,7 +144,13 @@ pub fn open(
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
-            Menu { service, path, entries, right, focus }
+            Menu {
+                service,
+                path,
+                entries,
+                right,
+                focus,
+            }
         })
     })
 }

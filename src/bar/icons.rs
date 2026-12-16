@@ -50,9 +50,12 @@ fn desktop_names() -> HashMap<String, String> {
     for e in Iter::new(default_paths()).entries(Some(&locales)) {
         let Some(icon) = e.icon() else { continue };
         // the first file wins, so ~/.local/share overrides system entries
-        ids.entry(e.appid.to_lowercase()).or_insert_with(|| icon.to_string());
+        ids.entry(e.appid.to_lowercase())
+            .or_insert_with(|| icon.to_string());
         if let Some(class) = e.startup_wm_class() {
-            classes.entry(class.to_lowercase()).or_insert_with(|| icon.to_string());
+            classes
+                .entry(class.to_lowercase())
+                .or_insert_with(|| icon.to_string());
         }
     }
     // a file id match beats a StartupWMClass match

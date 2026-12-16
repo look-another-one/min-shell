@@ -10,10 +10,17 @@ fn nmcli(args: &[&str]) -> Res<String> {
         .output()
         .map_err(|e| format!("cannot run nmcli: {e}"))?;
     if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim_end_matches('\n').to_string())
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .trim_end_matches('\n')
+            .to_string())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
-        Err(err.lines().next().unwrap_or("nmcli failed").trim_start_matches("Error: ").to_string())
+        Err(err
+            .lines()
+            .next()
+            .unwrap_or("nmcli failed")
+            .trim_start_matches("Error: ")
+            .to_string())
     }
 }
 
@@ -115,7 +122,14 @@ pub struct Snapshot {
 
 fn ip4(dev: &str) -> String {
     let all = get(&["device", "show", dev], "IP4.ADDRESS");
-    all.split(['|', '\n']).next().unwrap_or("").split('/').next().unwrap_or("").trim().to_string()
+    all.split(['|', '\n'])
+        .next()
+        .unwrap_or("")
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
 fn profiles() -> Res<Vec<Profile>> {
@@ -125,7 +139,10 @@ fn profiles() -> Res<Vec<Profile>> {
         .map(split)
         .filter(|f| f.len() == 3 && f[1] == "802-11-wireless")
         .map(|f| Profile {
-            ssid: get(&["connection", "show", "uuid", &f[0]], "802-11-wireless.ssid"),
+            ssid: get(
+                &["connection", "show", "uuid", &f[0]],
+                "802-11-wireless.ssid",
+            ),
             autoconnect: f[2] == "yes",
             uuid: f[0].clone(),
         })
@@ -134,11 +151,19 @@ fn profiles() -> Res<Vec<Profile>> {
 
 fn parse_networks(list: &str, profiles: &[Profile]) -> Vec<Network> {
     let mut nets: Vec<Network> = Vec::new();
-    for f in list.lines().map(split).filter(|f| f.len() == 5 && !f[4].is_empty()) {
+    for f in list
+        .lines()
+        .map(split)
+        .filter(|f| f.len() == 5 && !f[4].is_empty())
+    {
         let net = Network {
             in_use: f[0] == "*",
             signal: f[1].parse().unwrap_or(0),
-            freq: f[2].split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(0),
+            freq: f[2]
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
             security: f[3].clone(),
             ssid: f[4].clone(),
             profile: profiles.iter().find(|p| p.ssid == f[4]).cloned(),
@@ -155,9 +180,22 @@ fn parse_networks(list: &str, profiles: &[Profile]) -> Vec<Network> {
 }
 
 pub fn snapshot(rescan: bool) -> Res<Snapshot> {
-    let mut s = Snapshot { wifi_on: nmcli(&["-t", "-f", "WIFI", "radio"])? == "enabled", ..Default::default() };
-    let devices = nmcli(&["-t", "-f", "DEVICE,TYPE,STATE,CON-UUID,CONNECTION", "device", "status"])?;
-    for f in devices.lines().map(split).filter(|f| f.len() == 5 && f[2] != "unmanaged") {
+    let mut s = Snapshot {
+        wifi_on: nmcli(&["-t", "-f", "WIFI", "radio"])? == "enabled",
+        ..Default::default()
+    };
+    let devices = nmcli(&[
+        "-t",
+        "-f",
+        "DEVICE,TYPE,STATE,CON-UUID,CONNECTION",
+        "device",
+        "status",
+    ])?;
+    for f in devices
+        .lines()
+        .map(split)
+        .filter(|f| f.len() == 5 && f[2] != "unmanaged")
+    {
         let (dev, connected) = (f[0].clone(), f[2].starts_with("connected"));
         match f[1].as_str() {
             "wifi" if s.wifi_dev.is_none() => {
@@ -167,11 +205,21 @@ pub fn snapshot(rescan: bool) -> Res<Snapshot> {
                 s.wifi_dev = Some(dev);
             }
             "ethernet" => {
-                let sys = |file: &str| fs::read_to_string(format!("/sys/class/net/{dev}/{file}")).unwrap_or_default();
+                let sys = |file: &str| {
+                    fs::read_to_string(format!("/sys/class/net/{dev}/{file}")).unwrap_or_default()
+                };
                 let uuid = Some(f[3].clone()).filter(|u| !u.is_empty());
-                let profile = |field: &str| uuid.as_ref().map(|u| get(&["connection", "show", "uuid", u], field)).unwrap_or_default();
+                let profile = |field: &str| {
+                    uuid.as_ref()
+                        .map(|u| get(&["connection", "show", "uuid", u], field))
+                        .unwrap_or_default()
+                };
                 s.adapters.push(Adapter {
-                    name: if f[4].is_empty() { dev.clone() } else { f[4].clone() },
+                    name: if f[4].is_empty() {
+                        dev.clone()
+                    } else {
+                        f[4].clone()
+                    },
                     carrier: sys("carrier").trim() == "1",
                     speed: sys("speed").trim().parse().ok().filter(|_| connected),
                     autoconnect: profile("connection.autoconnect") == "yes",
@@ -187,9 +235,26 @@ pub fn snapshot(rescan: bool) -> Res<Snapshot> {
     }
     if let (true, Some(dev)) = (s.wifi_on, &s.wifi_dev) {
         let scan = if rescan { "yes" } else { "no" };
-        let args = ["-t", "-f", "IN-USE,SIGNAL,FREQ,SECURITY,SSID", "device", "wifi", "list", "ifname", dev, "--rescan", scan];
+        let args = [
+            "-t",
+            "-f",
+            "IN-USE,SIGNAL,FREQ,SECURITY,SSID",
+            "device",
+            "wifi",
+            "list",
+            "ifname",
+            dev,
+            "--rescan",
+            scan,
+        ];
         // a rescan can be refused if one ran a moment ago; fall back to the cache
-        let list = nmcli(&args).or_else(|e| if rescan { nmcli(&[&args[..args.len() - 1], &["no"]].concat()) } else { Err(e) })?;
+        let list = nmcli(&args).or_else(|e| {
+            if rescan {
+                nmcli(&[&args[..args.len() - 1], &["no"]].concat())
+            } else {
+                Err(e)
+            }
+        })?;
         s.networks = parse_networks(&list, &profiles()?);
     }
     Ok(s)
@@ -212,7 +277,15 @@ pub fn disconnect(dev: &str) -> Res<()> {
 }
 
 pub fn set_autoconnect(uuid: &str, on: bool) -> Res<()> {
-    nmcli(&["connection", "modify", "uuid", uuid, "connection.autoconnect", if on { "yes" } else { "no" }]).map(drop)
+    nmcli(&[
+        "connection",
+        "modify",
+        "uuid",
+        uuid,
+        "connection.autoconnect",
+        if on { "yes" } else { "no" },
+    ])
+    .map(drop)
 }
 
 /// Delete profiles for `ssid` that did not exist before a failed attempt.
@@ -228,7 +301,14 @@ fn cleanup(ssid: &str, before: &[Profile]) {
 pub fn join(net: &Network, password: &str) -> Res<()> {
     if let Some(p) = &net.profile {
         if !password.is_empty() {
-            nmcli(&["connection", "modify", "uuid", &p.uuid, "802-11-wireless-security.psk", password])?;
+            nmcli(&[
+                "connection",
+                "modify",
+                "uuid",
+                &p.uuid,
+                "802-11-wireless-security.psk",
+                password,
+            ])?;
         }
         return up(&p.uuid);
     }
@@ -237,7 +317,9 @@ pub fn join(net: &Network, password: &str) -> Res<()> {
     if !password.is_empty() {
         args.extend(["password", password]);
     }
-    nmcli(&args).map(drop).inspect_err(|_| cleanup(&net.ssid, &before))
+    nmcli(&args)
+        .map(drop)
+        .inspect_err(|_| cleanup(&net.ssid, &before))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -266,19 +348,38 @@ impl Security {
 
 pub fn join_hidden(ssid: &str, security: Security, password: &str) -> Res<()> {
     let before = profiles()?;
-    let mut args = vec!["connection", "add", "type", "wifi", "con-name", ssid, "ssid", ssid, "802-11-wireless.hidden", "yes"];
+    let mut args = vec![
+        "connection",
+        "add",
+        "type",
+        "wifi",
+        "con-name",
+        ssid,
+        "ssid",
+        ssid,
+        "802-11-wireless.hidden",
+        "yes",
+    ];
     if security != Security::Open {
-        let mgmt = if security == Security::Wpa3 { "sae" } else { "wpa-psk" };
+        let mgmt = if security == Security::Wpa3 {
+            "sae"
+        } else {
+            "wpa-psk"
+        };
         args.extend(["wifi-sec.key-mgmt", mgmt, "wifi-sec.psk", password]);
     }
     nmcli(&args)?;
-    let new = profiles()?.into_iter().find(|p| p.ssid == ssid && !before.iter().any(|b| b.uuid == p.uuid));
+    let new = profiles()?
+        .into_iter()
+        .find(|p| p.ssid == ssid && !before.iter().any(|b| b.uuid == p.uuid));
     let uuid = new.ok_or("profile was not created")?.uuid;
     up(&uuid).inspect_err(|_| cleanup(ssid, &before))
 }
 
 fn qr_escape(s: &str) -> String {
-    s.chars().flat_map(|c| "\\;,:\"".contains(c).then_some('\\').into_iter().chain([c])).collect()
+    s.chars()
+        .flat_map(|c| "\\;,:\"".contains(c).then_some('\\').into_iter().chain([c]))
+        .collect()
 }
 
 /// The `WIFI:` string phones understand, and the password if there is one.
@@ -290,13 +391,34 @@ pub fn share(net: &Network) -> Res<(String, Option<String>)> {
     if net.is_enterprise() {
         return Err("Enterprise networks cannot be shared".into());
     }
-    let uuid = &net.profile.as_ref().ok_or("No saved profile for this network")?.uuid;
-    let psk = nmcli(&["-s", "--escape", "no", "-g", "802-11-wireless-security.psk", "connection", "show", "uuid", uuid])?;
+    let uuid = &net
+        .profile
+        .as_ref()
+        .ok_or("No saved profile for this network")?
+        .uuid;
+    let psk = nmcli(&[
+        "-s",
+        "--escape",
+        "no",
+        "-g",
+        "802-11-wireless-security.psk",
+        "connection",
+        "show",
+        "uuid",
+        uuid,
+    ])?;
     if psk.is_empty() {
         return Err("Password is not stored in NetworkManager (saved by iwd only)".into());
     }
-    let kind = if net.short_security() == "WPA3" { "SAE" } else { "WPA" };
-    Ok((format!("WIFI:T:{kind};S:{ssid};P:{};;", qr_escape(&psk)), Some(psk)))
+    let kind = if net.short_security() == "WPA3" {
+        "SAE"
+    } else {
+        "WPA"
+    };
+    Ok((
+        format!("WIFI:T:{kind};S:{ssid};P:{};;", qr_escape(&psk)),
+        Some(psk),
+    ))
 }
 
 #[cfg(test)]
@@ -313,7 +435,10 @@ mod tests {
         let list = ":40:2412 MHz:WPA2:Home\n:90:5180 MHz:WPA2:Cafe\n*:30:5180 MHz:WPA2:Home\n:99:2412 MHz::";
         let n = parse_networks(list, &[]);
         assert_eq!(n.len(), 2);
-        assert_eq!((n[0].ssid.as_str(), n[0].signal, n[0].band()), ("Home", 30, "5 GHz"));
+        assert_eq!(
+            (n[0].ssid.as_str(), n[0].signal, n[0].band()),
+            ("Home", 30, "5 GHz")
+        );
     }
 
     #[test]

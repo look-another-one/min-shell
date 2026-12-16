@@ -5,9 +5,9 @@ pub use apps::find_icon;
 
 use gpui::{
     App, Bounds, Context, FocusHandle, FontWeight, ImgResourceLoader, KeyDownEvent, MouseButton,
-    Resource, ScrollStrategy,
-    Size, Task, UniformListScrollHandle, Window, WindowHandle, Result, WindowBackgroundAppearance, WindowBounds, WindowKind,
-    WindowOptions, div, img, layer_shell::*, point, prelude::*, px, rgb, uniform_list,
+    Resource, Result, ScrollStrategy, Size, Task, UniformListScrollHandle, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, img,
+    layer_shell::*, point, prelude::*, px, rgb, uniform_list,
 };
 use std::sync::Arc;
 

@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, AppContext, Context, Div, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, rgb,
+    AnyElement, AppContext, Context, Div, FocusHandle, FontWeight, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, prelude::FluentBuilder, px, rgb,
 };
 
 use super::nm::{self, Adapter, Network, Res, Security, Snapshot};
@@ -40,7 +41,12 @@ struct Join {
 enum View {
     Details,
     Join(Join),
-    Share { ssid: String, password: Option<String>, width: usize, dark: Vec<bool> },
+    Share {
+        ssid: String,
+        password: Option<String>,
+        width: usize,
+        dark: Vec<bool>,
+    },
 }
 
 pub struct NetMan {
@@ -123,22 +129,38 @@ impl NetMan {
             Err(e) => self.error = Some(e),
         }
         let at = match self.tab {
-            Tab::Wifi => self.networks().iter().position(|n| Some(&n.ssid) == key.as_ref()),
-            Tab::Ethernet => self.adapters().iter().position(|a| Some(&a.dev) == key.as_ref()),
+            Tab::Wifi => self
+                .networks()
+                .iter()
+                .position(|n| Some(&n.ssid) == key.as_ref()),
+            Tab::Ethernet => self
+                .adapters()
+                .iter()
+                .position(|a| Some(&a.dev) == key.as_ref()),
         };
-        self.selected = at.unwrap_or(self.selected).min(self.count().saturating_sub(1));
+        self.selected = at
+            .unwrap_or(self.selected)
+            .min(self.count().saturating_sub(1));
         cx.notify();
     }
 
     /// Run a blocking nmcli job off the UI thread, then refresh.
-    fn run(&mut self, label: impl Into<String>, rescan: bool, cx: &mut Context<Self>, job: impl FnOnce() -> Res<()> + Send + 'static) {
+    fn run(
+        &mut self,
+        label: impl Into<String>,
+        rescan: bool,
+        cx: &mut Context<Self>,
+        job: impl FnOnce() -> Res<()> + Send + 'static,
+    ) {
         if self.busy.is_some() {
             return;
         }
         self.busy = Some(label.into());
         self.error = None;
         cx.spawn(async move |this, cx| {
-            let (done, data) = cx.background_spawn(async move { (job(), nm::snapshot(rescan)) }).await;
+            let (done, data) = cx
+                .background_spawn(async move { (job(), nm::snapshot(rescan)) })
+                .await;
             let _ = this.update(cx, |this, cx| {
                 match done {
                     Ok(()) => {
@@ -178,14 +200,22 @@ impl NetMan {
 
     fn open_join(&mut self, target: Option<Network>) {
         let field = if target.is_some() { 2 } else { 0 };
-        self.view = View::Join(Join { target, ssid: String::new(), security: Security::Wpa2, password: String::new(), field });
+        self.view = View::Join(Join {
+            target,
+            ssid: String::new(),
+            security: Security::Wpa2,
+            password: String::new(),
+            field,
+        });
         self.insert = true;
     }
 
     fn connect_selected(&mut self, cx: &mut Context<Self>) {
         match self.tab {
             Tab::Wifi => {
-                let Some(n) = self.networks().get(self.selected).map(|n| (*n).clone()) else { return };
+                let Some(n) = self.networks().get(self.selected).map(|n| (*n).clone()) else {
+                    return;
+                };
                 if n.in_use {
                     return;
                 }
@@ -201,9 +231,13 @@ impl NetMan {
                 }
             }
             Tab::Ethernet => {
-                let Some(a) = self.adapters().get(self.selected).map(|a| (*a).clone()) else { return };
+                let Some(a) = self.adapters().get(self.selected).map(|a| (*a).clone()) else {
+                    return;
+                };
                 if !a.connected {
-                    self.run(format!("Connecting {}", a.dev), false, cx, move || nm::connect_device(&a.dev));
+                    self.run(format!("Connecting {}", a.dev), false, cx, move || {
+                        nm::connect_device(&a.dev)
+                    });
                 }
             }
         }
@@ -211,22 +245,40 @@ impl NetMan {
 
     fn submit(&mut self, cx: &mut Context<Self>) {
         let View::Join(j) = &self.view else { return };
-        let (target, ssid, security, password) = (j.target.clone(), j.ssid.clone(), j.security, j.password.clone());
+        let (target, ssid, security, password) = (
+            j.target.clone(),
+            j.ssid.clone(),
+            j.security,
+            j.password.clone(),
+        );
         let needs_password = target.is_some() || security != Security::Open;
         if target.is_none() && ssid.is_empty() {
             self.error = Some("Network name is required".into());
         } else if needs_password && password.len() < 8 {
             self.error = Some("Password needs at least 8 characters".into());
         } else if let Some(net) = target {
-            self.run(format!("Connecting to {}", net.ssid), false, cx, move || nm::join(&net, &password));
+            self.run(
+                format!("Connecting to {}", net.ssid),
+                false,
+                cx,
+                move || nm::join(&net, &password),
+            );
         } else {
-            let password = if security == Security::Open { String::new() } else { password };
-            self.run(format!("Connecting to {ssid}"), false, cx, move || nm::join_hidden(&ssid, security, &password));
+            let password = if security == Security::Open {
+                String::new()
+            } else {
+                password
+            };
+            self.run(format!("Connecting to {ssid}"), false, cx, move || {
+                nm::join_hidden(&ssid, security, &password)
+            });
         }
     }
 
     fn share(&mut self, cx: &mut Context<Self>) {
-        let Some(net) = self.networks().get(self.selected).map(|n| (*n).clone()) else { return };
+        let Some(net) = self.networks().get(self.selected).map(|n| (*n).clone()) else {
+            return;
+        };
         cx.spawn(async move |this, cx| {
             let ssid = net.ssid.clone();
             let payload = cx.background_spawn(async move { nm::share(&net) }).await;
@@ -237,8 +289,17 @@ impl NetMan {
                 });
                 match encoded {
                     Ok((code, password)) => {
-                        let dark = code.to_colors().iter().map(|c| *c == qrcode::Color::Dark).collect();
-                        this.view = View::Share { ssid, password, width: code.width(), dark };
+                        let dark = code
+                            .to_colors()
+                            .iter()
+                            .map(|c| *c == qrcode::Color::Dark)
+                            .collect();
+                        this.view = View::Share {
+                            ssid,
+                            password,
+                            width: code.width(),
+                            dark,
+                        };
                     }
                     Err(e) => this.error = Some(e),
                 }
@@ -286,7 +347,11 @@ impl NetMan {
                     "enter" => self.submit(cx),
                     "tab" => {
                         let at = fields.iter().position(|f| *f == j.field).unwrap_or(0);
-                        let step = if e.keystroke.modifiers.shift { fields.len() - 1 } else { 1 };
+                        let step = if e.keystroke.modifiers.shift {
+                            fields.len() - 1
+                        } else {
+                            1
+                        };
                         j.field = fields[(at + step) % fields.len()];
                     }
                     "space" if j.field == 1 => j.security = j.security.next(),
@@ -327,7 +392,16 @@ impl NetMan {
             "r" => self.rescan(cx),
             "w" => {
                 let on = !self.data.wifi_on;
-                self.run(if on { "Turning Wi-Fi on" } else { "Turning Wi-Fi off" }, on, cx, move || nm::set_wifi(on));
+                self.run(
+                    if on {
+                        "Turning Wi-Fi on"
+                    } else {
+                        "Turning Wi-Fi off"
+                    },
+                    on,
+                    cx,
+                    move || nm::set_wifi(on),
+                );
             }
             "a" if wifi => self.open_join(None),
             "s" if wifi => {
@@ -337,9 +411,14 @@ impl NetMan {
             }
             "t" => {
                 let current = if wifi {
-                    self.networks().get(self.selected).and_then(|n| n.profile.as_ref()).map(|p| (p.uuid.clone(), p.autoconnect))
+                    self.networks()
+                        .get(self.selected)
+                        .and_then(|n| n.profile.as_ref())
+                        .map(|p| (p.uuid.clone(), p.autoconnect))
                 } else {
-                    self.adapters().get(self.selected).and_then(|a| a.uuid.clone().map(|u| (u, a.autoconnect)))
+                    self.adapters()
+                        .get(self.selected)
+                        .and_then(|a| a.uuid.clone().map(|u| (u, a.autoconnect)))
                 };
                 if let Some((uuid, on)) = current {
                     self.run("Saving", false, cx, move || nm::set_autoconnect(&uuid, !on));
@@ -348,9 +427,15 @@ impl NetMan {
             // "d" asks, a second "d" (or enter) does it
             "d" | "enter" => {
                 let dev = if wifi {
-                    self.networks().get(self.selected).filter(|n| n.in_use).and(self.data.wifi_dev.clone())
+                    self.networks()
+                        .get(self.selected)
+                        .filter(|n| n.in_use)
+                        .and(self.data.wifi_dev.clone())
                 } else {
-                    self.adapters().get(self.selected).filter(|a| a.connected).map(|a| a.dev.clone())
+                    self.adapters()
+                        .get(self.selected)
+                        .filter(|a| a.connected)
+                        .map(|a| a.dev.clone())
                 };
                 if let Some(dev) = dev {
                     if confirming {
@@ -375,16 +460,30 @@ fn col() -> Div {
     div().flex().flex_col()
 }
 fn text(s: impl Into<SharedString>, size: f32, color: u32) -> Div {
-    div().text_size(px(size)).line_height(px(size + 5.)).text_color(rgb(color)).child(s.into())
+    div()
+        .text_size(px(size))
+        .line_height(px(size + 5.))
+        .text_color(rgb(color))
+        .child(s.into())
 }
 fn bold(s: impl Into<SharedString>, size: f32, color: u32) -> Div {
     text(s, size, color).font_weight(FontWeight::BOLD)
 }
 fn keycap(k: &'static str, color: u32) -> Div {
-    div().px(px(5.)).py(px(1.)).bg(rgb(KEY)).border_1().border_color(rgb(BORDER)).child(text(k, 10., color))
+    div()
+        .px(px(5.))
+        .py(px(1.))
+        .bg(rgb(KEY))
+        .border_1()
+        .border_color(rgb(BORDER))
+        .child(text(k, 10., color))
 }
 fn chip(s: &'static str, fg: u32, bg: u32) -> Div {
-    div().px(px(7.)).py(px(2.)).bg(rgb(bg)).child(bold(s, 10., fg))
+    div()
+        .px(px(7.))
+        .py(px(2.))
+        .bg(rgb(bg))
+        .child(bold(s, 10., fg))
 }
 fn properties(list: Vec<(&'static str, String)>) -> Div {
     col()
@@ -394,13 +493,28 @@ fn properties(list: Vec<(&'static str, String)>) -> Div {
         .border_1()
         .border_color(rgb(BORDER))
         .children(list.into_iter().map(|(label, value)| {
-            row().h(px(25.)).justify_between().child(text(label, 11., SOFT)).child(text(value, 11., TEXT))
+            row()
+                .h(px(25.))
+                .justify_between()
+                .child(text(label, 11., SOFT))
+                .child(text(value, 11., TEXT))
         }))
 }
 fn command(k: &'static str, label: &'static str, state: &'static str) -> Div {
-    row().h(px(29.)).gap(px(9.)).child(keycap(k, GREEN)).child(text(label, 11., TEXT).flex_1()).child(text(state, 10., SOFT))
+    row()
+        .h(px(29.))
+        .gap(px(9.))
+        .child(keycap(k, GREEN))
+        .child(text(label, 11., TEXT).flex_1())
+        .child(text(state, 10., SOFT))
 }
-fn field(label: &'static str, value: String, placeholder: &'static str, focused: bool, cursor: bool) -> Div {
+fn field(
+    label: &'static str,
+    value: String,
+    placeholder: &'static str,
+    focused: bool,
+    cursor: bool,
+) -> Div {
     let empty = value.is_empty();
     col().gap(px(4.)).child(bold(label, 11., TEXT)).child(
         row()
@@ -412,7 +526,9 @@ fn field(label: &'static str, value: String, placeholder: &'static str, focused:
             .border_color(rgb(if focused { AMBER } else { BORDER }))
             .overflow_hidden()
             .when(!empty, |d| d.child(text(value, 11., TEXT)))
-            .when(cursor, |d| d.child(div().w(px(6.)).h(px(13.)).flex_none().bg(rgb(AMBER))))
+            .when(cursor, |d| {
+                d.child(div().w(px(6.)).h(px(13.)).flex_none().bg(rgb(AMBER)))
+            })
             .when(empty, |d| d.child(text(placeholder, 11., MUTED))),
     )
 }
@@ -432,7 +548,11 @@ impl NetMan {
                 .border_1()
                 .border_color(rgb(if on { BORDER } else { SUNKEN }))
                 .when(on, |d| d.bg(rgb(KEY)))
-                .child(if on { bold(label, 11., TEXT) } else { text(label, 11., MUTED) })
+                .child(if on {
+                    bold(label, 11., TEXT)
+                } else {
+                    text(label, 11., MUTED)
+                })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.switch(t);
                     cx.notify();
@@ -447,17 +567,37 @@ impl NetMan {
                 .networks()
                 .iter()
                 .map(|n| {
-                    let first = if n.in_use { "Connected" } else { n.short_security() };
-                    (n.ssid.clone(), format!("{first} · {}", n.band()), format!("{}%", n.signal), n.in_use)
+                    let first = if n.in_use {
+                        "Connected"
+                    } else {
+                        n.short_security()
+                    };
+                    (
+                        n.ssid.clone(),
+                        format!("{first} · {}", n.band()),
+                        format!("{}%", n.signal),
+                        n.in_use,
+                    )
                 })
                 .collect(),
             Tab::Ethernet => self
                 .adapters()
                 .iter()
                 .map(|a| {
-                    let state = if a.connected { "Connected" } else if a.carrier { "Disconnected" } else { "No cable" };
+                    let state = if a.connected {
+                        "Connected"
+                    } else if a.carrier {
+                        "Disconnected"
+                    } else {
+                        "No cable"
+                    };
                     let speed = a.speed.map(speed_label).unwrap_or_default();
-                    (a.name.clone(), format!("{} · {state}", a.dev), speed, a.connected)
+                    (
+                        a.name.clone(),
+                        format!("{} · {state}", a.dev),
+                        speed,
+                        a.connected,
+                    )
                 })
                 .collect(),
         };
@@ -492,34 +632,60 @@ impl NetMan {
                     .gap(px(3.))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .children(rows.into_iter().enumerate().map(|(i, (title, summary, metric, connected))| {
-                        let on = i == self.selected;
-                        let green = connected;
-                        div()
-                            .id(("row", i))
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .h(px(40.))
-                            .px(px(8.))
-                            .gap(px(7.))
-                            .border_1()
-                            .border_color(rgb(if on && !aside { SEL_BORDER } else if on { KEY } else { BG }))
-                            .when(on, |d| d.bg(rgb(if aside { KEY } else { SEL_BG })))
-                            .child(div().w(px(8.)).child(bold(if on { "›" } else { "" }, 13., if aside { SOFT } else { GREEN })))
-                            .child(
-                                col()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(if on { bold(title, 12., TEXT) } else { text(title, 12., SOFT) }.truncate())
-                                    .child(text(summary, 10., if green { GREEN } else { MUTED }).truncate()),
-                            )
-                            .child(text(metric, 10., if on && green && !aside { GREEN } else { MUTED }))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.select(i);
-                                cx.notify();
-                            }))
-                    })),
+                    .children(rows.into_iter().enumerate().map(
+                        |(i, (title, summary, metric, connected))| {
+                            let on = i == self.selected;
+                            let green = connected;
+                            div()
+                                .id(("row", i))
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .h(px(40.))
+                                .px(px(8.))
+                                .gap(px(7.))
+                                .border_1()
+                                .border_color(rgb(if on && !aside {
+                                    SEL_BORDER
+                                } else if on {
+                                    KEY
+                                } else {
+                                    BG
+                                }))
+                                .when(on, |d| d.bg(rgb(if aside { KEY } else { SEL_BG })))
+                                .child(div().w(px(8.)).child(bold(
+                                    if on { "›" } else { "" },
+                                    13.,
+                                    if aside { SOFT } else { GREEN },
+                                )))
+                                .child(
+                                    col()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(
+                                            if on {
+                                                bold(title, 12., TEXT)
+                                            } else {
+                                                text(title, 12., SOFT)
+                                            }
+                                            .truncate(),
+                                        )
+                                        .child(
+                                            text(summary, 10., if green { GREEN } else { MUTED })
+                                                .truncate(),
+                                        ),
+                                )
+                                .child(text(
+                                    metric,
+                                    10.,
+                                    if on && green && !aside { GREEN } else { MUTED },
+                                ))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.select(i);
+                                    cx.notify();
+                                }))
+                        },
+                    )),
             )
     }
 
@@ -528,10 +694,23 @@ impl NetMan {
             View::Join(j) => {
                 let badge = self.insert.then(|| chip("Editing", AMBER, AMBER_BG));
                 let hidden = j.target.is_none();
-                let title = j.target.as_ref().map_or("Join hidden Wi-Fi".to_string(), |n| format!("Join {}", n.ssid));
-                let guide = j.target.as_ref().map_or("Enter the exact network name and security type.".to_string(), |n| {
-                    format!("{} · {} · {}% signal", n.long_security(), n.band(), n.signal)
-                });
+                let title = j
+                    .target
+                    .as_ref()
+                    .map_or("Join hidden Wi-Fi".to_string(), |n| {
+                        format!("Join {}", n.ssid)
+                    });
+                let guide = j.target.as_ref().map_or(
+                    "Enter the exact network name and security type.".to_string(),
+                    |n| {
+                        format!(
+                            "{} · {} · {}% signal",
+                            n.long_security(),
+                            n.band(),
+                            n.signal
+                        )
+                    },
+                );
                 let dots = "•".repeat(j.password.chars().count().min(48));
                 let at = |f: usize| self.insert && j.field == f;
                 let body = col()
@@ -539,7 +718,14 @@ impl NetMan {
                     .child(bold(title, 20., TEXT).truncate())
                     .child(text(guide, 11., MUTED))
                     .when(hidden, |d| {
-                        d.child(field("Network name (SSID)", j.ssid.clone(), "Enter network name…", at(0), at(0))).child(
+                        d.child(field(
+                            "Network name (SSID)",
+                            j.ssid.clone(),
+                            "Enter network name…",
+                            at(0),
+                            at(0),
+                        ))
+                        .child(
                             col().gap(px(4.)).child(bold("Security", 11., TEXT)).child(
                                 row()
                                     .h(px(33.))
@@ -553,18 +739,43 @@ impl NetMan {
                         )
                     })
                     .when(!hidden || j.security != Security::Open, |d| {
-                        d.child(field("Network password", dots, "Enter network password…", at(2), at(2)))
+                        d.child(field(
+                            "Network password",
+                            dots,
+                            "Enter network password…",
+                            at(2),
+                            at(2),
+                        ))
                     })
-                    .child(text(if hidden { "Esc twice to cancel." } else { "Enter the network password to connect." }, 10., MUTED));
+                    .child(text(
+                        if hidden {
+                            "Esc twice to cancel."
+                        } else {
+                            "Enter the network password to connect."
+                        },
+                        10.,
+                        MUTED,
+                    ));
                 ("WI-FI / JOIN", badge, body.into_any_element())
             }
-            View::Share { ssid, password, width, dark } => {
+            View::Share {
+                ssid,
+                password,
+                width,
+                dark,
+            } => {
                 let cell = (169 / width).max(1) as f32;
-                let qr = col().p(px(20.)).bg(rgb(0xffffff)).children(dark.chunks(*width).map(|line| {
-                    row().children(line.chunk_by(|a, b| a == b).map(|run| {
-                        div().w(px(cell * run.len() as f32)).h(px(cell)).when(run[0], |d| d.bg(rgb(BG)))
-                    }))
-                }));
+                let qr = col()
+                    .p(px(20.))
+                    .bg(rgb(0xffffff))
+                    .children(dark.chunks(*width).map(|line| {
+                        row().children(line.chunk_by(|a, b| a == b).map(|run| {
+                            div()
+                                .w(px(cell * run.len() as f32))
+                                .h(px(cell))
+                                .when(run[0], |d| d.bg(rgb(BG)))
+                        }))
+                    }));
                 let body = col()
                     .flex_1()
                     .min_h_0()
@@ -576,7 +787,11 @@ impl NetMan {
                     .border_color(rgb(BORDER))
                     .child(bold(format!("Share {ssid}"), 17., TEXT))
                     .child(qr)
-                    .children(password.as_ref().map(|p| text(format!("Password: {p}"), 11., SOFT)));
+                    .children(
+                        password
+                            .as_ref()
+                            .map(|p| text(format!("Password: {p}"), 11., SOFT)),
+                    );
                 ("WI-FI / SHARE", None, body.into_any_element())
             }
             View::Details => self.details(),
@@ -602,24 +817,38 @@ impl NetMan {
             .bg(rgb(PANE))
             .border_l_1()
             .border_color(rgb(BORDER))
-            .child(row().h(px(21.)).flex_none().gap(px(9.)).justify_between().child(bold(crumb, 10., MUTED).flex_none()).children(badge))
+            .child(
+                row()
+                    .h(px(21.))
+                    .flex_none()
+                    .gap(px(9.))
+                    .justify_between()
+                    .child(bold(crumb, 10., MUTED).flex_none())
+                    .children(badge),
+            )
             .child(body)
     }
 
     fn details(&self) -> (&'static str, Option<Div>, AnyElement) {
         let connected = || Some(chip("Connected", GREEN, SEL_BG));
         let empty = |msg: &'static str| col().gap(px(8.)).child(text(msg, 12., MUTED));
-        let body = |title: String, sub: String, props: Vec<(&'static str, String)>, commands: Vec<Div>| {
-            col()
-                .gap(px(11.))
-                .child(bold(title, 20., TEXT).truncate())
-                .child(text(sub, 11., MUTED))
-                .child(properties(props))
-                .when(!commands.is_empty(), |d| {
-                    d.child(col().gap(px(2.)).child(bold("COMMANDS", 10., MUTED)).children(commands))
-                })
-                .into_any_element()
-        };
+        let body =
+            |title: String, sub: String, props: Vec<(&'static str, String)>, commands: Vec<Div>| {
+                col()
+                    .gap(px(11.))
+                    .child(bold(title, 20., TEXT).truncate())
+                    .child(text(sub, 11., MUTED))
+                    .child(properties(props))
+                    .when(!commands.is_empty(), |d| {
+                        d.child(
+                            col()
+                                .gap(px(2.))
+                                .child(bold("COMMANDS", 10., MUTED))
+                                .children(commands),
+                        )
+                    })
+                    .into_any_element()
+            };
         match self.tab {
             Tab::Wifi => {
                 let Some(n) = self.networks().get(self.selected).copied() else {
@@ -648,21 +877,40 @@ impl NetMan {
                     props.push(("IPv4 address", self.data.wifi_ip.clone()));
                     commands.push(command("s", "Share Wi-Fi QR", ""));
                 } else {
-                    commands.push(command("↵", "Connect", if n.profile.is_some() { "Saved" } else { "" }));
+                    commands.push(command(
+                        "↵",
+                        "Connect",
+                        if n.profile.is_some() { "Saved" } else { "" },
+                    ));
                 }
                 if let Some(p) = &n.profile {
-                    commands.push(command("t", "Auto-connect", if p.autoconnect { "On" } else { "Off" }));
+                    commands.push(command(
+                        "t",
+                        "Auto-connect",
+                        if p.autoconnect { "On" } else { "Off" },
+                    ));
                 }
                 if n.in_use {
                     commands.push(command("d", "Disconnect…", ""));
                 }
                 commands.push(command("w", "Wi-Fi", "On"));
-                let sub = format!("Wireless · {}", self.data.wifi_dev.clone().unwrap_or_default());
-                ("WI-FI / CONNECTION", n.in_use.then(connected).flatten(), body(n.ssid.clone(), sub, props, commands))
+                let sub = format!(
+                    "Wireless · {}",
+                    self.data.wifi_dev.clone().unwrap_or_default()
+                );
+                (
+                    "WI-FI / CONNECTION",
+                    n.in_use.then(connected).flatten(),
+                    body(n.ssid.clone(), sub, props, commands),
+                )
             }
             Tab::Ethernet => {
                 let Some(a) = self.adapters().get(self.selected).copied() else {
-                    return ("ETHERNET / ADAPTER", None, empty("No Ethernet adapter found.").into_any_element());
+                    return (
+                        "ETHERNET / ADAPTER",
+                        None,
+                        empty("No Ethernet adapter found.").into_any_element(),
+                    );
                 };
                 let method = match a.method.as_str() {
                     "auto" => "Automatic (DHCP)",
@@ -670,10 +918,22 @@ impl NetMan {
                     "" => "—",
                     other => other,
                 };
-                let dash = |s: &str| if s.is_empty() { "—".to_string() } else { s.to_string() };
+                let dash = |s: &str| {
+                    if s.is_empty() {
+                        "—".to_string()
+                    } else {
+                        s.to_string()
+                    }
+                };
                 let props = vec![
-                    ("Link speed", a.speed.map(speed_label).unwrap_or_else(|| "—".into())),
-                    ("Cable", if a.carrier { "Connected" } else { "Unplugged" }.to_string()),
+                    (
+                        "Link speed",
+                        a.speed.map(speed_label).unwrap_or_else(|| "—".into()),
+                    ),
+                    (
+                        "Cable",
+                        if a.carrier { "Connected" } else { "Unplugged" }.to_string(),
+                    ),
                     ("IPv4 method", method.to_string()),
                     ("IPv4 address", dash(&a.ip)),
                 ];
@@ -682,13 +942,21 @@ impl NetMan {
                     commands.push(command("↵", "Connect", ""));
                 }
                 if a.uuid.is_some() {
-                    commands.push(command("t", "Auto-connect", if a.autoconnect { "On" } else { "Off" }));
+                    commands.push(command(
+                        "t",
+                        "Auto-connect",
+                        if a.autoconnect { "On" } else { "Off" },
+                    ));
                 }
                 if a.connected {
                     commands.push(command("d", "Disconnect…", ""));
                 }
                 let sub = format!("Ethernet · {}", a.dev);
-                ("ETHERNET / ADAPTER", a.connected.then(connected).flatten(), body(a.name.clone(), sub, props, commands))
+                (
+                    "ETHERNET / ADAPTER",
+                    a.connected.then(connected).flatten(),
+                    body(a.name.clone(), sub, props, commands),
+                )
             }
         }
     }
@@ -705,10 +973,21 @@ impl Render for NetMan {
             .border_1()
             .border_color(rgb(BORDER))
             .font_family("JetBrains Mono")
-            .child(div().flex().flex_1().min_h_0().child(self.browser(cx)).child(self.workspace()))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.browser(cx))
+                    .child(self.workspace()),
+            )
     }
 }
 
 fn speed_label(mbps: u32) -> String {
-    if mbps >= 1000 { format!("{} Gbps", mbps as f32 / 1000.) } else { format!("{mbps} Mbps") }
+    if mbps >= 1000 {
+        format!("{} Gbps", mbps as f32 / 1000.)
+    } else {
+        format!("{mbps} Mbps")
+    }
 }
