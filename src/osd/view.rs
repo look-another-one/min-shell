@@ -24,8 +24,6 @@ const SOFT: u32 = 0xa6b3b6;
 const MUTED: u32 = 0x8c9da1;
 const GREEN: u32 = 0xc4f494;
 const TRACK: u32 = 0x252d30;
-const TILE_BG: u32 = 0x2a382d;
-const TILE_BORDER: u32 = 0x526b50;
 
 const FONT: &str = "JetBrains Mono";
 const NERD: &str = "JetBrainsMono Nerd Font";
@@ -57,18 +55,15 @@ pub struct OsdView {
     pub osd: Osd,
 }
 
-fn tile(glyph: &'static str, side: f32, on: bool) -> Div {
+fn glyph_slot(glyph: &'static str, side: f32, on: bool) -> Div {
     div()
         .size(px(side))
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
-        .bg(rgb(if on { TILE_BG } else { TRACK }))
-        .border_1()
-        .border_color(rgb(if on { TILE_BORDER } else { BORDER }))
         .font_family(NERD)
-        .text_size(px(18.))
+        .text_size(px(side * 2. / 3.))
         .text_color(rgb(if on { GREEN } else { SOFT }))
         .child(glyph)
 }
@@ -105,7 +100,7 @@ fn level(glyph: &'static str, label: &str, value: String, value_color: u32, fill
         .line_height(px(14.))
         .text_color(rgb(MUTED))
         .child(device.to_string());
-    frame().child(tile(glyph, 42., fill.is_some())).child(
+    frame().child(glyph_slot(glyph, 42., fill.is_some())).child(
         div().flex_1().min_w_0().flex().flex_col().gap(px(5.)).child(heading).child(meter).child(device),
     )
 }
@@ -117,7 +112,7 @@ impl Render for OsdView {
                 level(icon, label, format!("{percent}%"), GREEN, Some(*percent), device)
             }
             Osd::Muted { icon, label, device } => level(icon, label, "Muted".into(), SOFT, None, device),
-            Osd::Status { icon, text } => frame().child(tile(icon, 36., true)).child(
+            Osd::Status { icon, text } => frame().child(glyph_slot(icon, 36., true)).child(
                 div()
                     .whitespace_nowrap()
                     .text_size(px(13.))
