@@ -281,11 +281,11 @@ fn qr_escape(s: &str) -> String {
     s.chars().flat_map(|c| "\\;,:\"".contains(c).then_some('\\').into_iter().chain([c])).collect()
 }
 
-/// The `WIFI:` string phones understand.
-pub fn share(net: &Network) -> Res<String> {
+/// The `WIFI:` string phones understand, and the password if there is one.
+pub fn share(net: &Network) -> Res<(String, Option<String>)> {
     let ssid = qr_escape(&net.ssid);
     if net.is_open() {
-        return Ok(format!("WIFI:T:nopass;S:{ssid};;"));
+        return Ok((format!("WIFI:T:nopass;S:{ssid};;"), None));
     }
     if net.is_enterprise() {
         return Err("Enterprise networks cannot be shared".into());
@@ -296,7 +296,7 @@ pub fn share(net: &Network) -> Res<String> {
         return Err("Password is not stored in NetworkManager (saved by iwd only)".into());
     }
     let kind = if net.short_security() == "WPA3" { "SAE" } else { "WPA" };
-    Ok(format!("WIFI:T:{kind};S:{ssid};P:{};;", qr_escape(&psk)))
+    Ok((format!("WIFI:T:{kind};S:{ssid};P:{};;", qr_escape(&psk)), Some(psk)))
 }
 
 #[cfg(test)]

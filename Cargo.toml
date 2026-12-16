@@ -10,6 +10,7 @@ freedesktop-icons = "0.4"
 futures = "0.3"
 gpui = { version = "0.3", default-features = false, features = ["wayland"] }
 gpui_platform = { version = "0.3", default-features = false, features = ["wayland"] }
+image = { version = "0.25", default-features = false }
 libc = "0.2"
 qrcode = { version = "0.14", default-features = false }
 rusqlite = "0.37"

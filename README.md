@@ -11,7 +11,9 @@ One binary for the bar, launcher, clipboard history, network manager, OSD and no
 ## Bar
 
 Started by the daemon on every monitor. Needs `MANGO_INSTANCE_SIGNATURE` (set by MangoWM)
-and a Nerd Font. Click a tag to view it, the clipboard or Wi-Fi icon to open those windows,
+and a Nerd Font. Tray icons (StatusNotifierItem): left click activates, right click opens the menu. Only one
+program can host the tray, so stop other bars.
+Click a tag to view it, the Wi-Fi icon for the network manager,
 the speaker to mute; scroll on the speaker to change volume.
 
 ## Build

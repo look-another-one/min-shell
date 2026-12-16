@@ -2,7 +2,9 @@
 
 mod icons;
 mod mango;
+mod menu;
 mod stats;
+mod tray;
 mod view;
 
 use futures::{StreamExt, channel::mpsc};
@@ -15,6 +17,7 @@ pub enum Msg {
     Monitors(Vec<mango::Monitor>),
     Clients(Vec<mango::Client>),
     Stats(stats::Stats),
+    Tray(Vec<tray::Item>),
 }
 
 /// Latest readings, shared by every bar.
@@ -23,6 +26,9 @@ pub struct State {
     pub monitors: Vec<mango::Monitor>,
     pub clients: Vec<mango::Client>,
     pub stats: stats::Stats,
+    pub tray: Vec<tray::Item>,
+    /// The open tray menu and the item it belongs to.
+    pub menu: Option<(String, AnyWindowHandle)>,
 }
 
 pub fn start(cx: &mut App) {
@@ -31,7 +37,8 @@ pub fn start(cx: &mut App) {
     };
     let (tx, mut rx) = mpsc::unbounded();
     mango::spawn(socket.into(), tx.clone());
-    stats::spawn(tx);
+    stats::spawn(tx.clone());
+    tray::spawn(tx);
 
     let state = cx.new(|_| State::default());
     cx.spawn(async move |cx| {
@@ -43,6 +50,17 @@ pub fn start(cx: &mut App) {
                         Msg::Monitors(m) => replace(&mut s.monitors, m),
                         Msg::Clients(c) => replace(&mut s.clients, c),
                         Msg::Stats(v) => replace(&mut s.stats, v),
+                        Msg::Tray(items) => {
+                            // free the textures of icons that are gone
+                            for old in &s.tray {
+                                if let tray::Icon::Pixels(image) = &old.icon
+                                    && !items.iter().any(|i| i.icon == old.icon)
+                                {
+                                    cx.drop_image(image.clone(), None);
+                                }
+                            }
+                            replace(&mut s.tray, items)
+                        }
                     };
                     if changed {
                         cx.notify();
@@ -83,7 +101,7 @@ pub fn start(cx: &mut App) {
                 let (state, output) = (state.clone(), name.clone());
                 let opened = cx
                     .open_window(options(id), move |_, cx| {
-                        cx.new(|cx| view::Bar::new(output, state, cx))
+                        cx.new(|cx| view::Bar::new(output, id, state, cx))
                     })
                     .await;
                 match opened {

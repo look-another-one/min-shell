@@ -969,6 +969,7 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
+ "image",
  "libc",
  "qrcode",
  "rusqlite",

@@ -1,6 +1,6 @@
 //! Bar drawing: tags and window title, clock, system status.
 
-use super::{State, mango};
+use super::{State, mango, menu, tray};
 use crate::ipc;
 use gpui::{prelude::*, *};
 use std::process::Command;
@@ -25,8 +25,6 @@ const NERD: &str = "JetBrainsMono Nerd Font";
 
 /// Nerd Font glyphs (Material Design range).
 mod glyph {
-    pub const CLIPBOARD: &str = "\u{f0a38}";
-    pub const BELL: &str = "\u{f009c}";
     pub const CPU: &str = "\u{f061a}";
     pub const RAM: &str = "\u{f035b}";
     pub const TEMP: &str = "\u{f050f}";
@@ -43,13 +41,61 @@ mod glyph {
 
 pub struct Bar {
     output: String,
+    display: DisplayId,
     state: Entity<State>,
 }
 
 impl Bar {
-    pub fn new(output: String, state: Entity<State>, cx: &mut Context<Self>) -> Self {
+    pub fn new(output: String, display: DisplayId, state: Entity<State>, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        Self { output, state }
+        Self { output, display, state }
+    }
+
+    /// Left click activates the item (or opens its menu if it cannot be activated),
+    /// middle click is the secondary action, right click opens the menu.
+    fn tray_click(&mut self, item: tray::Item, button: MouseButton, x: Pixels, width: Pixels, cx: &mut Context<Self>) {
+        // a click on the item whose menu is open only closes it
+        if let Some((service, window)) = self.state.update(cx, |s, _| s.menu.take()) {
+            let was_open = window.update(cx, |_, window, _| window.remove_window()).is_ok();
+            if was_open && service == item.service {
+                return;
+            }
+        }
+        let (display, state) = (self.display, self.state.clone());
+        cx.spawn(async move |_, cx| {
+            let target = item.clone();
+            let entries = cx
+                .background_spawn(async move {
+                    let method = match button {
+                        MouseButton::Left if !target.only_menu => Some("Activate"),
+                        MouseButton::Middle => Some("SecondaryActivate"),
+                        MouseButton::Right if target.menu.is_none() => Some("ContextMenu"),
+                        _ => None,
+                    };
+                    if let Some(method) = method {
+                        match tray::activate(&target, method) {
+                            Ok(()) => return None,
+                            Err(e) if button != MouseButton::Left => {
+                                eprintln!("tray {method}: {e}");
+                                return None;
+                            }
+                            Err(_) => {} // no Activate: show the menu instead
+                        }
+                    }
+                    tray::menu(&target.service, target.menu.as_deref()?)
+                        .inspect_err(|e| eprintln!("tray menu: {e}"))
+                        .ok()
+                })
+                .await;
+            let (Some(entries), Some(path)) = (entries, item.menu) else { return };
+            let service = item.service.clone();
+            let opening = cx.update(|cx| menu::open(display, (item.service, path), entries, x, width, cx));
+            match opening.await {
+                Ok(window) => cx.update(|cx| state.update(cx, |s, _| s.menu = Some((service, window.into())))),
+                Err(e) => eprintln!("cannot open tray menu: {e}"),
+            }
+        })
+        .detach();
     }
 }
 
@@ -134,7 +180,8 @@ fn wpctl(args: &'static [&'static str]) {
 
 impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let state = self.state.read(cx);
+        let entity = self.state.clone();
+        let state = entity.read(cx);
         let s = &state.stats;
         let monitor = state.monitors.iter().find(|m| m.name == self.output);
 
@@ -182,15 +229,6 @@ impl Render for Bar {
                 .child(s.date.clone()),
         );
 
-        let tools = chip()
-            .gap(px(12.))
-            .child(
-                icon(glyph::CLIPBOARD, SOFT)
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, |_, _, _| ipc::send("clip")),
-            )
-            .child(icon(glyph::BELL, SOFT));
-
         let temp = s.temp.map(|t| {
             reading(glyph::TEMP, if t >= 80 { URGENT } else { SOFT }, format!("{t}°"))
         });
@@ -237,12 +275,30 @@ impl Render for Bar {
                     }),
             );
 
+        let buttons = state.tray.iter().enumerate().map(|(i, item)| {
+            let picture = match &item.icon {
+                tray::Icon::File(path) => img(path.clone()),
+                tray::Icon::Pixels(image) => img(image.clone()),
+            };
+            let item = item.clone();
+            div()
+                .id(("tray", i))
+                .flex_none()
+                .cursor_pointer()
+                .child(picture.size(px(APP_ICON)))
+                .on_any_mouse_down(cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    this.tray_click(item.clone(), e.button, e.position.x, window.viewport_size().width, cx)
+                }))
+        });
+        let buttons: Vec<_> = buttons.collect();
+        let tray = (!buttons.is_empty()).then(|| chip().gap(px(12.)).children(buttons));
+
         let right = div()
             .flex_none()
             .flex()
             .items_center()
             .gap(px(4.))
-            .child(tools)
+            .children(tray)
             .child(div().w(px(4.)))
             .child(reading(glyph::CPU, SOFT, format!("{}%", s.cpu)))
             .child(reading(glyph::RAM, SOFT, format!("{}%", s.ram)))

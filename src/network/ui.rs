@@ -9,7 +9,6 @@ use super::nm::{self, Adapter, Network, Res, Security, Snapshot};
 
 // Figma colours
 const BG: u32 = 0x171c1e;
-const BAR: u32 = 0x1d2326;
 const PANE: u32 = 0x1b2023;
 const SUNKEN: u32 = 0x121719;
 const KEY: u32 = 0x252d30;
@@ -41,7 +40,7 @@ struct Join {
 enum View {
     Details,
     Join(Join),
-    Share { ssid: String, width: usize, dark: Vec<bool> },
+    Share { ssid: String, password: Option<String>, width: usize, dark: Vec<bool> },
 }
 
 pub struct NetMan {
@@ -232,10 +231,14 @@ impl NetMan {
             let ssid = net.ssid.clone();
             let payload = cx.background_spawn(async move { nm::share(&net) }).await;
             let _ = this.update(cx, |this, cx| {
-                match payload.and_then(|p| qrcode::QrCode::new(p).map_err(|e| e.to_string())) {
-                    Ok(code) => {
+                let encoded = payload.and_then(|(payload, password)| {
+                    let code = qrcode::QrCode::new(payload).map_err(|e| e.to_string())?;
+                    Ok((code, password))
+                });
+                match encoded {
+                    Ok((code, password)) => {
                         let dark = code.to_colors().iter().map(|c| *c == qrcode::Color::Dark).collect();
-                        this.view = View::Share { ssid, width: code.width(), dark };
+                        this.view = View::Share { ssid, password, width: code.width(), dark };
                     }
                     Err(e) => this.error = Some(e),
                 }
@@ -378,13 +381,10 @@ fn bold(s: impl Into<SharedString>, size: f32, color: u32) -> Div {
     text(s, size, color).font_weight(FontWeight::BOLD)
 }
 fn keycap(k: &'static str, color: u32) -> Div {
-    div().px(px(5.)).py(px(1.)).bg(rgb(KEY)).border_1().border_color(rgb(BORDER)).rounded(px(4.)).child(text(k, 10., color))
-}
-fn hint(k: &'static str, label: impl Into<SharedString>) -> Div {
-    row().gap(px(5.)).child(keycap(k, SOFT)).child(text(label, 10., SOFT))
+    div().px(px(5.)).py(px(1.)).bg(rgb(KEY)).border_1().border_color(rgb(BORDER)).child(text(k, 10., color))
 }
 fn chip(s: &'static str, fg: u32, bg: u32) -> Div {
-    div().px(px(7.)).py(px(2.)).bg(rgb(bg)).rounded(px(4.)).child(bold(s, 10., fg))
+    div().px(px(7.)).py(px(2.)).bg(rgb(bg)).child(bold(s, 10., fg))
 }
 fn properties(list: Vec<(&'static str, String)>) -> Div {
     col()
@@ -393,7 +393,6 @@ fn properties(list: Vec<(&'static str, String)>) -> Div {
         .bg(rgb(SUNKEN))
         .border_1()
         .border_color(rgb(BORDER))
-        .rounded(px(6.))
         .children(list.into_iter().map(|(label, value)| {
             row().h(px(25.)).justify_between().child(text(label, 11., SOFT)).child(text(value, 11., TEXT))
         }))
@@ -411,7 +410,6 @@ fn field(label: &'static str, value: String, placeholder: &'static str, focused:
             .bg(rgb(SUNKEN))
             .border_1()
             .border_color(rgb(if focused { AMBER } else { BORDER }))
-            .rounded(px(5.))
             .overflow_hidden()
             .when(!empty, |d| d.child(text(value, 11., TEXT)))
             .when(cursor, |d| d.child(div().w(px(6.)).h(px(13.)).flex_none().bg(rgb(AMBER))))
@@ -420,29 +418,6 @@ fn field(label: &'static str, value: String, placeholder: &'static str, focused:
 }
 
 impl NetMan {
-    fn header(&self) -> Div {
-        let status = match self.tab {
-            Tab::Wifi => row()
-                .gap(px(6.))
-                .child(keycap("w", GREEN))
-                .child(text(if self.data.wifi_on { "Wi-Fi on" } else { "Wi-Fi off" }, 11., GREEN)),
-            Tab::Ethernet => {
-                let up = self.data.adapters.iter().any(|a| a.connected);
-                row().child(text(if up { "Ethernet · link up" } else { "Ethernet · link down" }, 11., GREEN))
-            }
-        };
-        row()
-            .h(px(50.))
-            .flex_none()
-            .px(px(16.))
-            .justify_between()
-            .bg(rgb(BAR))
-            .border_b_1()
-            .border_color(rgb(BORDER))
-            .child(row().gap(px(9.)).child(bold("›_", 15., GREEN)).child(bold("Network Manager", 15., TEXT)))
-            .child(status)
-    }
-
     fn browser(&self, cx: &mut Context<Self>) -> Div {
         let wifi = self.tab == Tab::Wifi;
         let tab = |id: &'static str, label: &'static str, t: Tab, cx: &mut Context<Self>| {
@@ -454,7 +429,6 @@ impl NetMan {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(3.))
                 .border_1()
                 .border_color(rgb(if on { BORDER } else { SUNKEN }))
                 .when(on, |d| d.bg(rgb(KEY)))
@@ -464,7 +438,8 @@ impl NetMan {
                     cx.notify();
                 }))
         };
-        let joining = matches!(self.view, View::Join(_));
+        // the list goes quiet while the right pane shows a form or a QR code
+        let aside = !matches!(self.view, View::Details);
 
         // (title, summary, metric, connected)
         let rows: Vec<(String, String, String, bool)> = match self.tab {
@@ -499,7 +474,6 @@ impl NetMan {
                     .p(px(3.))
                     .gap(px(4.))
                     .bg(rgb(SUNKEN))
-                    .rounded(px(5.))
                     .child(tab("wifi", "Wi-Fi", Tab::Wifi, cx))
                     .child(tab("eth", "Ethernet", Tab::Ethernet, cx)),
             )
@@ -529,11 +503,10 @@ impl NetMan {
                             .h(px(40.))
                             .px(px(8.))
                             .gap(px(7.))
-                            .rounded(px(4.))
                             .border_1()
-                            .border_color(rgb(if on && !joining { SEL_BORDER } else if on { KEY } else { BG }))
-                            .when(on, |d| d.bg(rgb(if joining { KEY } else { SEL_BG })))
-                            .child(div().w(px(8.)).child(bold(if on { "›" } else { "" }, 13., if joining { SOFT } else { GREEN })))
+                            .border_color(rgb(if on && !aside { SEL_BORDER } else if on { KEY } else { BG }))
+                            .when(on, |d| d.bg(rgb(if aside { KEY } else { SEL_BG })))
+                            .child(div().w(px(8.)).child(bold(if on { "›" } else { "" }, 13., if aside { SOFT } else { GREEN })))
                             .child(
                                 col()
                                     .flex_1()
@@ -541,14 +514,13 @@ impl NetMan {
                                     .child(if on { bold(title, 12., TEXT) } else { text(title, 12., SOFT) }.truncate())
                                     .child(text(summary, 10., if green { GREEN } else { MUTED }).truncate()),
                             )
-                            .child(text(metric, 10., if on && green { GREEN } else { MUTED }))
+                            .child(text(metric, 10., if on && green && !aside { GREEN } else { MUTED }))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.select(i);
                                 cx.notify();
                             }))
                     })),
             )
-            .when(wifi, |d| d.child(row().gap(px(13.)).child(hint("r", "Rescan")).child(hint("a", "Join hidden"))))
     }
 
     fn workspace(&self) -> Div {
@@ -575,7 +547,6 @@ impl NetMan {
                                     .justify_between()
                                     .border_1()
                                     .border_color(rgb(if at(1) { AMBER } else { BORDER }))
-                                    .rounded(px(5.))
                                     .child(text(j.security.label(), 11., TEXT))
                                     .child(text("Space", 10., MUTED)),
                             ),
@@ -587,28 +558,39 @@ impl NetMan {
                     .child(text(if hidden { "Esc twice to cancel." } else { "Enter the network password to connect." }, 10., MUTED));
                 ("WI-FI / JOIN", badge, body.into_any_element())
             }
-            View::Share { ssid, width, dark } => {
+            View::Share { ssid, password, width, dark } => {
                 let cell = (169 / width).max(1) as f32;
-                let qr = col().p(px(12.)).bg(rgb(0xffffff)).rounded(px(5.)).children(dark.chunks(*width).map(|line| {
+                let qr = col().p(px(20.)).bg(rgb(0xffffff)).rounded(px(5.)).children(dark.chunks(*width).map(|line| {
                     row().children(line.chunk_by(|a, b| a == b).map(|run| {
                         div().w(px(cell * run.len() as f32)).h(px(cell)).when(run[0], |d| d.bg(rgb(BG)))
                     }))
                 }));
                 let body = col()
+                    .flex_1()
+                    .min_h_0()
                     .items_center()
-                    .py(px(24.))
-                    .gap(px(10.))
+                    .justify_center()
+                    .gap(px(11.))
                     .bg(rgb(SUNKEN))
                     .border_1()
                     .border_color(rgb(BORDER))
-                    .rounded(px(6.))
-                    .child(bold(format!("Share {ssid}"), 16., TEXT))
-                    .child(text("Scan with a phone camera to join.", 11., SOFT))
+                    .child(bold(format!("Share {ssid}"), 17., TEXT))
                     .child(qr)
-                    .child(text("Only share with people you trust.", 11., SOFT));
+                    .children(password.as_ref().map(|p| text(format!("Password: {p}"), 11., SOFT)));
                 ("WI-FI / SHARE", None, body.into_any_element())
             }
             View::Details => self.details(),
+        };
+        let message = if let Some(busy) = &self.busy {
+            Some((format!("{busy}…"), AMBER))
+        } else if self.confirm_disconnect {
+            Some(("Disconnect? Press d again".to_string(), AMBER))
+        } else {
+            self.error.clone().map(|e| (e, 0xf29a9a))
+        };
+        let badge = match message {
+            Some((m, color)) => Some(text(m, 10., color).min_w_0().truncate()),
+            None => badge,
         };
         col()
             .flex_1()
@@ -616,11 +598,11 @@ impl NetMan {
             .min_w_0()
             .px(px(17.))
             .py(px(14.))
-            .gap(px(12.))
+            .gap(px(6.))
             .bg(rgb(PANE))
             .border_l_1()
             .border_color(rgb(BORDER))
-            .child(row().h(px(21.)).justify_between().child(bold(crumb, 10., MUTED)).children(badge))
+            .child(row().h(px(21.)).flex_none().gap(px(9.)).justify_between().child(bold(crumb, 10., MUTED).flex_none()).children(badge))
             .child(body)
     }
 
@@ -674,6 +656,7 @@ impl NetMan {
                 if n.in_use {
                     commands.push(command("d", "Disconnect…", ""));
                 }
+                commands.push(command("w", "Wi-Fi", "On"));
                 let sub = format!("Wireless · {}", self.data.wifi_dev.clone().unwrap_or_default());
                 ("WI-FI / CONNECTION", n.in_use.then(connected).flatten(), body(n.ssid.clone(), sub, props, commands))
             }
@@ -709,48 +692,6 @@ impl NetMan {
             }
         }
     }
-
-    fn statusline(&self) -> Div {
-        let mode = if self.insert { chip("INSERT", BG, AMBER) } else { chip("NORMAL", 0x192315, GREEN) };
-        let message = if let Some(busy) = &self.busy {
-            Some((format!("{busy}…"), AMBER))
-        } else if self.confirm_disconnect {
-            Some(("Disconnect? Press d again".to_string(), AMBER))
-        } else {
-            self.error.clone().map(|e| (e, 0xf29a9a))
-        };
-        let hints: Vec<(&str, &str)> = match (&self.view, self.insert) {
-            (View::Join(j), true) if j.target.is_none() => {
-                vec![("Tab", "Next field"), ("S-Tab", "Previous"), ("Enter", "Connect"), ("Esc", "Normal mode")]
-            }
-            (View::Join(_), true) => vec![("Enter", "Connect"), ("Esc", "Normal mode")],
-            (View::Join(_), false) => vec![("i", "Edit"), ("Enter", "Connect"), ("Esc", "Cancel")],
-            (View::Share { .. }, _) => vec![("Esc", "Back to Wi-Fi")],
-            (View::Details, _) => {
-                vec![("j / k", "Move"), ("h / l", "Tabs"), ("Enter", "Connect"), ("Esc", "Close")]
-            }
-        };
-        // a message needs room, so it replaces the hints
-        let right = match message {
-            Some((m, color)) => row().flex_1().min_w_0().justify_end().child(text(m, 11., color).truncate()),
-            None => row()
-                .gap(px(12.))
-                .children(hints.into_iter().map(|(k, l)| row().gap(px(5.)).child(
-                    div().px(px(5.)).py(px(1.)).bg(rgb(KEY)).border_1().border_color(rgb(BORDER)).rounded(px(4.)).child(text(k.to_string(), 10., SOFT)),
-                ).child(text(l.to_string(), 10., SOFT)))),
-        };
-        row()
-            .h(px(39.))
-            .flex_none()
-            .px(px(12.))
-            .gap(px(12.))
-            .justify_between()
-            .bg(rgb(BAR))
-            .border_t_1()
-            .border_color(rgb(BORDER))
-            .child(mode)
-            .child(right)
-    }
 }
 
 impl Render for NetMan {
@@ -763,11 +704,8 @@ impl Render for NetMan {
             .bg(rgb(BG))
             .border_1()
             .border_color(rgb(BORDER))
-            .rounded(px(12.))
             .font_family("JetBrains Mono")
-            .child(self.header())
             .child(div().flex().flex_1().min_h_0().child(self.browser(cx)).child(self.workspace()))
-            .child(self.statusline())
     }
 }
 
