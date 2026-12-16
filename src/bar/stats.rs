@@ -16,6 +16,7 @@ pub struct Stats {
     pub wifi: bool,
     pub ethernet: bool,
     pub bluetooth: bool,
+    pub bluetooth_connected: bool,
     pub muted: bool,
 }
 
@@ -127,6 +128,13 @@ fn bluetooth() -> bool {
     })
 }
 
+/// The kernel lists every live link next to its adapter, as "hci0:<handle>".
+fn bluetooth_connected() -> bool {
+    entries("/sys/class/bluetooth")
+        .iter()
+        .any(|p| p.file_name().is_some_and(|n| n.to_string_lossy().contains(':')))
+}
+
 fn muted() -> bool {
     Command::new("wpctl")
         .args(["get-volume", "@DEFAULT_AUDIO_SINK@"])
@@ -156,6 +164,7 @@ pub fn spawn(tx: UnboundedSender<Msg>) {
                 stats.battery = battery();
                 (stats.wifi, stats.ethernet) = network();
                 stats.bluetooth = bluetooth();
+                stats.bluetooth_connected = bluetooth_connected();
                 stats.muted = muted();
             }
             if tx.unbounded_send(Msg::Stats(stats.clone())).is_err() {

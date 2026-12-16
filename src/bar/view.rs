@@ -40,6 +40,23 @@ mod glyph {
     pub const OVERVIEW: &str = "\u{f11d9}";
 }
 
+/// Power saver -> balanced -> performance, then round again.
+fn next_profile() -> zbus::Result<()> {
+    const NAME: &str = "net.hadess.PowerProfiles";
+    let bus = zbus::blocking::Connection::system()?;
+    let proxy = zbus::blocking::Proxy::new(&bus, NAME, "/net/hadess/PowerProfiles", NAME)?;
+    let next = match proxy.get_property::<String>("ActiveProfile")?.as_str() {
+        "power-saver" => "balanced",
+        "balanced" => "performance",
+        _ => "power-saver",
+    };
+    // not every machine has a performance profile
+    if proxy.set_property("ActiveProfile", next).is_err() {
+        proxy.set_property("ActiveProfile", "power-saver")?;
+    }
+    Ok(())
+}
+
 pub struct Bar {
     output: String,
     display: DisplayId,
@@ -246,6 +263,15 @@ impl Render for Bar {
         let battery = s.battery.map(|(percent, plugged)| {
             let color = if percent <= 20 && !plugged { URGENT } else { GREEN };
             reading(if plugged { glyph::CHARGING } else { glyph::BATTERY }, color, format!("{percent}%"))
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Right, |_, _, _| {
+                    // the OSD watcher sees the change and shows it
+                    std::thread::spawn(|| {
+                        if let Err(e) = next_profile() {
+                            eprintln!("power profile: {e}");
+                        }
+                    });
+                })
         });
 
         let net = if s.wifi {
@@ -266,7 +292,7 @@ impl Render for Bar {
                 net.cursor_pointer()
                     .on_mouse_down(MouseButton::Left, |_, _, _| ipc::send("net")),
             )
-            .child(icon(bluetooth, SOFT))
+            .child(icon(bluetooth, if s.bluetooth_connected { GREEN } else { SOFT }))
             .child(
                 icon(volume, SOFT)
                     .cursor_pointer()
