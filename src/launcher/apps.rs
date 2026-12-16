@@ -16,7 +16,7 @@ pub struct App {
     terminal: bool,
 }
 
-fn find_icon(name: &str, theme: &str) -> Option<PathBuf> {
+pub fn find_icon(name: &str, theme: &str) -> Option<PathBuf> {
     if name.starts_with('/') {
         return Some(name.into()).filter(|p: &PathBuf| p.exists());
     }

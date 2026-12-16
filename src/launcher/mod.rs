@@ -1,6 +1,8 @@
 mod apps;
 mod calc;
 
+pub use apps::find_icon;
+
 use gpui::{
     App, Bounds, Context, FocusHandle, FontWeight, ImgResourceLoader, KeyDownEvent, MouseButton,
     Resource, ScrollStrategy,

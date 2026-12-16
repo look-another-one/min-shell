@@ -1,4 +1,7 @@
-use super::{Event, Tx};
+use super::{
+    Event, Tx,
+    view::{Osd, icon},
+};
 use std::{
     fs,
     io::{BufRead, BufReader},
@@ -8,8 +11,8 @@ use std::{
     time::Duration,
 };
 
-fn osd(tx: &Tx, label: String, value: Option<f32>) {
-    let _ = tx.unbounded_send(Event::Osd { label, value });
+fn osd(tx: &Tx, osd: Osd) {
+    let _ = tx.unbounded_send(Event::Osd(osd));
 }
 
 /// Stores `new` and returns true only for a real change (not the first reading).
@@ -42,6 +45,22 @@ fn volume(target: &str) -> Option<(u32, bool)> {
     Some(((v * 100.).round() as u32, s.contains("MUTED")))
 }
 
+/// The PipeWire description of a default device, e.g. "Built-in Audio Analog Stereo".
+fn device(target: &str, fallback: &str) -> String {
+    Command::new("wpctl")
+        .args(["inspect", target])
+        .env("LC_ALL", "C")
+        .output()
+        .ok()
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout).lines().find_map(|l| {
+                let v = l.trim_start_matches(['*', ' ', '\t']).strip_prefix("node.description = ")?;
+                Some(v.trim_matches('"').to_string())
+            })
+        })
+        .unwrap_or_else(|| fallback.into())
+}
+
 fn audio(tx: Tx) {
     const SINK: &str = "@DEFAULT_AUDIO_SINK@";
     const SOURCE: &str = "@DEFAULT_AUDIO_SOURCE@";
@@ -61,13 +80,22 @@ fn audio(tx: Tx) {
                 }
                 if changed(&mut sink, volume(SINK)) {
                     let (v, muted) = sink.unwrap();
-                    let label = if muted { "Speaker muted".into() } else { format!("Volume {v}%") };
-                    osd(&tx, label, Some(if muted { 0. } else { v as f32 / 100. }));
+                    let device = device(SINK, "Speakers");
+                    osd(&tx, if muted {
+                        Osd::Muted { icon: icon::VOLUME_OFF, label: "Volume", device }
+                    } else {
+                        Osd::Level { icon: icon::VOLUME, label: "Volume", percent: v, device }
+                    });
                 }
                 let old_muted = mic.map(|m| m.1);
                 if changed(&mut mic, volume(SOURCE)) && old_muted != mic.map(|m| m.1) {
-                    let muted = mic.unwrap().1;
-                    osd(&tx, if muted { "Mic muted" } else { "Mic unmuted" }.into(), None);
+                    let (v, muted) = mic.unwrap();
+                    let device = device(SOURCE, "Microphone");
+                    osd(&tx, if muted {
+                        Osd::Muted { icon: icon::MIC_OFF, label: "Microphone", device }
+                    } else {
+                        Osd::Level { icon: icon::MIC, label: "Microphone", percent: v, device }
+                    });
                 }
             }
             let _ = child.wait();
@@ -95,7 +123,7 @@ fn sysfs(tx: Tx) {
             .find(|p| read(p.join("type")).as_deref() == Some(kind))
             .cloned()
     };
-    let (ac, battery) = (of_type("Mains"), of_type("Battery"));
+    let ac = of_type("Mains");
     let (mut bright, mut plugged) = (None, None);
 
     loop {
@@ -105,20 +133,17 @@ fn sysfs(tx: Tx) {
             Some((now * 100. / max).round() as u32)
         });
         if changed(&mut bright, pct) {
-            let v = bright.unwrap();
-            osd(&tx, format!("Brightness {v}%"), Some(v as f32 / 100.));
+            let percent = bright.unwrap();
+            osd(&tx, Osd::Level { icon: icon::BRIGHTNESS, label: "Brightness", percent, device: "Built-in display".into() });
         }
 
         let online = ac.as_ref().and_then(|p| read(p.join("online")));
         if changed(&mut plugged, online) {
-            let cap: Option<u32> = battery
-                .as_ref()
-                .and_then(|p| read(p.join("capacity"))?.parse().ok());
-            let state = if plugged.as_deref() == Some("1") { "Charger connected" } else { "On battery" };
-            match cap {
-                Some(c) => osd(&tx, format!("{state} · {c}%"), Some(c as f32 / 100.)),
-                None => osd(&tx, state.into(), None),
-            }
+            osd(&tx, if plugged.as_deref() == Some("1") {
+                Osd::Status { icon: icon::PLUG, text: "Plug in".into() }
+            } else {
+                Osd::Status { icon: icon::BATTERY, text: "On battery".into() }
+            });
         }
         thread::sleep(Duration::from_millis(200));
     }
@@ -138,7 +163,13 @@ fn profile(tx: Tx) {
     loop {
         let now = proxy.get_property::<String>("ActiveProfile").ok();
         if changed(&mut last, now) {
-            osd(&tx, format!("Power profile: {}", last.as_deref().unwrap_or("?")), None);
+            let (glyph, text) = match last.as_deref() {
+                Some("power-saver") => (icon::LEAF, "Power Saver".to_string()),
+                Some("balanced") => (icon::SCALE, "Balanced".to_string()),
+                Some("performance") => (icon::BOLT, "Performance".to_string()),
+                other => (icon::BOLT, other.unwrap_or("?").to_string()),
+            };
+            osd(&tx, Osd::Status { icon: glyph, text });
         }
         thread::sleep(Duration::from_millis(500));
     }

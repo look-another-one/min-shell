@@ -1,10 +1,28 @@
 use super::{Event, Note, Tx};
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, path::PathBuf, time::Duration};
 use zbus::zvariant::OwnedValue;
 
 struct Server {
     tx: Tx,
     last_id: u32,
+    theme: String,
+}
+
+impl Server {
+    /// The sender's icon: an image hint, the `app_icon` argument (name or path),
+    /// the desktop entry or finally the app name.
+    fn icon(&self, app: &str, app_icon: &str, hints: &HashMap<String, OwnedValue>) -> Option<PathBuf> {
+        let hint = |key: &str| hints.get(key).and_then(|v| v.downcast_ref::<&str>().ok());
+        [hint("image-path"), Some(app_icon), hint("desktop-entry"), Some(app)]
+            .into_iter()
+            .flatten()
+            .map(|name| name.strip_prefix("file://").unwrap_or(name))
+            .filter(|name| !name.is_empty())
+            .find_map(|name| {
+                crate::launcher::find_icon(name, &self.theme)
+                    .or_else(|| crate::launcher::find_icon(&name.to_lowercase(), &self.theme))
+            })
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
@@ -14,7 +32,7 @@ impl Server {
         &mut self,
         app: String,
         replaces_id: u32,
-        _icon: String,
+        app_icon: String,
         summary: String,
         body: String,
         _actions: Vec<String>,
@@ -35,7 +53,8 @@ impl Server {
             _ if critical => None,
             _ => Some(Duration::from_secs(5)),
         };
-        let note = Note { id, seq: 0, app, summary, body, timeout };
+        let icon = self.icon(&app, &app_icon, &hints);
+        let note = Note { id, seq: 0, app, summary, body, timeout, icon };
         let _ = self.tx.unbounded_send(Event::Notify(note));
         id
     }
@@ -54,8 +73,9 @@ impl Server {
 }
 
 pub fn serve(tx: Tx) -> zbus::Result<zbus::blocking::Connection> {
+    let theme = freedesktop_icons::default_theme_gtk().unwrap_or_else(|| "hicolor".into());
     zbus::blocking::connection::Builder::session()?
-        .serve_at("/org/freedesktop/Notifications", Server { tx, last_id: 0 })?
+        .serve_at("/org/freedesktop/Notifications", Server { tx, last_id: 0, theme })?
         .name("org.freedesktop.Notifications")?
         .build()
 }
