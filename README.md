@@ -1,0 +1,21 @@
+# custom-shell
+
+One binary for the launcher, clipboard history, OSD and notifications.
+
+    custom-shell daemon     OSD, notifications, clipboard history
+    custom-shell launcher   open/close app launcher (needs the daemon)
+    custom-shell clip       open/close clipboard history
+    custom-shell clear      delete history
+
+## Build
+
+    git init && git add .   # flakes only see tracked files
+    nix build               # binary: ./result/bin/custom-shell
+
+Development: `nix develop`, then `cargo run -- daemon`. Needs Rust 1.100+.
+
+## MangoWM (~/.config/mango/config.conf, or wherever Home Manager generates it from)
+
+    exec-once=/home/humenbeing/Projects/custom-shell/result/bin/custom-shell daemon
+    bind=SUPER,d,spawn,/home/humenbeing/Projects/custom-shell/result/bin/custom-shell launcher
+    bind=SUPER,v,spawn,/home/humenbeing/Projects/custom-shell/result/bin/custom-shell clip

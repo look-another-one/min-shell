@@ -1,0 +1,38 @@
+mod clipboard;
+mod ipc;
+mod launcher;
+mod osd;
+
+const USAGE: &str = "usage: custom-shell <daemon|launcher|clip|clear>
+
+  daemon    OSD, notifications and clipboard history (start once per session)
+  launcher  open or close the app launcher (needs the daemon)
+  clip      open or close the clipboard history (needs the daemon)
+  clear     delete the clipboard history";
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["daemon"] => daemon(),
+        [window @ ("launcher" | "clip")] => ipc::send(window),
+        ["clear"] => clipboard::clear(),
+        _ => {
+            eprintln!("{USAGE}");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn daemon() {
+    // the socket doubles as the single-instance lock
+    let Some(listener) = ipc::listen() else {
+        return eprintln!("custom-shell: daemon already running");
+    };
+    gpui_platform::application()
+        .with_quit_mode(gpui::QuitMode::Explicit) // stay alive with no windows
+        .run(move |cx| {
+            clipboard::start();
+            ipc::serve(cx, listener);
+            osd::start(cx);
+        });
+}
