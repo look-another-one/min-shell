@@ -1,6 +1,6 @@
 //! The daemon owns every window; other invocations ask for one over a socket.
 
-use crate::{clipboard, launcher, network};
+use crate::{clipboard, launcher, network, screenshot};
 use gpui::{AnyWindowHandle, App, AppContext};
 use std::{
     cell::RefCell,
@@ -34,13 +34,20 @@ pub fn listen() -> Option<UnixListener> {
     Some(UnixListener::bind(socket()).expect("bind socket"))
 }
 
+/// One window, as the list every command answers with.
+fn one<V: 'static>(
+    window: gpui::Result<gpui::WindowHandle<V>>,
+) -> Result<Vec<AnyWindowHandle>, String> {
+    window.map(|w| vec![w.into()]).map_err(|e| e.to_string())
+}
+
 pub fn serve(cx: &mut App, listener: UnixListener) {
     let listener = Arc::new(listener);
     let first = cx.background_spawn(async { Arc::new(launcher::load()) });
     cx.spawn(async move |cx| {
         let apps = Rc::new(RefCell::new(first.await));
         cx.update(|cx| launcher::preload_icons(&apps.borrow(), cx));
-        let mut open: Option<(String, AnyWindowHandle)> = None;
+        let mut open: Option<(String, Vec<AnyWindowHandle>)> = None;
         loop {
             let l = listener.clone();
             let request = cx
@@ -57,27 +64,31 @@ pub fn serve(cx: &mut App, listener: UnixListener) {
             }
 
             // close whatever is up; asking for the same window again only closes it
-            let closed = open.take().and_then(|(name, w)| {
-                cx.update(|cx| w.update(cx, |_, window, _| window.remove_window()))
-                    .ok()
-                    .map(|()| name)
+            let closed = open.take().and_then(|(name, windows)| {
+                // a window the user already dismissed cannot be closed again
+                let mut any = false;
+                for w in windows {
+                    any |= cx
+                        .update(|cx| w.update(cx, |_, window, _| window.remove_window()))
+                        .is_ok();
+                }
+                any.then_some(name)
             });
             if closed.as_ref() == Some(&command) {
                 continue;
             }
 
-            let window: gpui::Result<AnyWindowHandle> = match command.as_str() {
+            let windows = match command.as_str() {
                 "launcher" => {
                     let list = apps.borrow().clone();
-                    cx.update(|cx| launcher::open(list, cx))
-                        .await
-                        .map(Into::into)
+                    one(cx.update(|cx| launcher::open(list, cx)).await)
                 }
-                "clip" => cx.update(clipboard::open).await.map(Into::into),
-                "net" => cx.update(network::open).await.map(Into::into),
+                "clip" => one(cx.update(clipboard::open).await),
+                "net" => one(cx.update(network::open).await),
+                "shot" => screenshot::open(cx).await,
                 _ => continue,
             };
-            match window {
+            match windows {
                 Ok(w) => open = Some((command.clone(), w)),
                 Err(e) => eprintln!("cannot open {command}: {e}"),
             }

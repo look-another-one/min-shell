@@ -9,6 +9,7 @@ and notifications. Built with GPUI for Wayland and MangoWM.
     min-shell launcher   open/close the app launcher (needs the daemon)
     min-shell clip       open/close the clipboard history (needs the daemon)
     min-shell net        open/close the network manager (needs the daemon, uses nmcli)
+    min-shell shot       screenshot a region of the frozen screen (needs the daemon, uses grim)
 
 The daemon owns every window. Other invocations talk to it over
 `$XDG_RUNTIME_DIR/min-shell.sock`, which also acts as the single-instance lock.
@@ -74,6 +75,16 @@ Wi-Fi and Ethernet via `nmcli` and NetworkManager (D-Bus only where needed).
   `org.freedesktop.Notifications` on the session bus and draws toast windows at
   the top right. Click a toast to dismiss it.
 
+## Screenshot
+
+`min-shell shot` freezes every output, dims it and lets you drag a region.
+Releasing the mouse saves a PNG to `~/Pictures/Screenshots`, copies it to the
+clipboard and sends a notification with a thumbnail. `Esc` or a right click
+cancels, and so does running the command again. A selection stays on one
+output. Bind it in MangoWM:
+
+    bind=NONE,Print,spawn,min-shell shot
+
 ## Build
 
     git init && git add .   # flakes only see tracked files
@@ -81,7 +92,7 @@ Wi-Fi and Ethernet via `nmcli` and NetworkManager (D-Bus only where needed).
 
 Development: `nix develop`, then `cargo run -- daemon`. Needs Rust 1.100+.
 
-Runtime tools: clipboard via `wl-clipboard-rs`, `nmcli`, `wpctl`, `pactl`, and
+Runtime tools: clipboard via `wl-clipboard-rs`, `grim` (screenshots), `nmcli`, `wpctl`, `pactl`, and
 `pulseaudio`/`wireplumber` (added to `PATH` by the Nix wrapper).
 
 ## Libraries and backends
@@ -141,4 +152,5 @@ System backends and external tools (invoked at runtime):
 - `src/network/` — NetworkManager backend (`nm.rs`) and network manager UI
 - `src/osd/` — OSD watcher and view (volume, brightness, power profile, charger)
 - `src/notifications/` — D-Bus notification server and toast view
+- `src/screenshot/` — freeze (`capture.rs`), selection overlay (`view.rs`), save, copy and notify (`save.rs`)
 - `src/supervise.rs` — restart supervision for background workers

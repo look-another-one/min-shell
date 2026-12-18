@@ -1,5 +1,5 @@
 {
-  description = "min-shell: app launcher, clipboard history, network manager, OSD and notifications";
+  description = "min-shell: app launcher, clipboard history, network manager, OSD, notifications and screenshots";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.rust-overlay.url = "github:oxalica/rust-overlay";
@@ -30,6 +30,7 @@
         buildInputs = with pkgs; [ fontconfig freetype libxkbcommon sqlite wayland ];
 
         env.WL_COPY = "${pkgs.wl-clipboard}/bin/wl-copy";
+        env.GRIM = "${pkgs.grim}/bin/grim";
       };
 
       min-shell = craneLib.buildPackage (common // {
@@ -51,7 +52,7 @@
 
       devShells.${system}.default = pkgs.mkShell {
         inputsFrom = [ min-shell ];
-        packages = with pkgs; [ rust-analyzer pulseaudio wireplumber wl-clipboard ];
+        packages = with pkgs; [ rust-analyzer grim pulseaudio wireplumber wl-clipboard ];
         LD_LIBRARY_PATH = lib.makeLibraryPath runtimeLibs;
       };
     };
