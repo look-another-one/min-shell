@@ -1,9 +1,9 @@
 //! Saves the selection, copies it to the clipboard and tells the user.
-use std::os::unix::process::CommandExt;
 use image::{
     ExtendedColorType, ImageEncoder, RgbaImage,
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
+use std::os::unix::process::CommandExt;
 use std::{
     collections::HashMap,
     error::Error,

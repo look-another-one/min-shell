@@ -6,8 +6,9 @@ mod save;
 mod view;
 
 use gpui::{
-    AnyWindowHandle, AppContext, App, AsyncApp, Bounds, DisplayId, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowKind, WindowOptions, layer_shell::*, point, px, size,
+    AnyWindowHandle, App, AppContext, AsyncApp, Bounds, DisplayId, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, layer_shell::*, point, px,
+    size,
 };
 use std::{cell::RefCell, rc::Rc, time::Duration};
 use uuid::Uuid;
