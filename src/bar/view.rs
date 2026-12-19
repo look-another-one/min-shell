@@ -380,10 +380,11 @@ impl Render for Bar {
                 net.cursor_pointer()
                     .on_mouse_down(MouseButton::Left, |_, _, _| ipc::send("net")),
             )
-            .child(icon(
-                bluetooth,
-                if s.bluetooth_connected { GREEN } else { SOFT },
-            ))
+            .child(
+                icon(bluetooth, if s.bluetooth_connected { GREEN } else { SOFT })
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, |_, _, _| ipc::send("bt")),
+            )
             .child(
                 icon(volume, SOFT)
                     .cursor_pointer()

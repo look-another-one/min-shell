@@ -1,5 +1,5 @@
 mod nm;
-mod view;
+pub(crate) mod view;
 
 use gpui::{
     App, AppContext, Bounds, Result, Task, WindowBackgroundAppearance, WindowBounds, WindowHandle,

@@ -1,4 +1,5 @@
 mod bar;
+mod bluetooth;
 mod clipboard;
 mod ipc;
 mod launcher;
@@ -8,12 +9,13 @@ mod osd;
 mod screenshot;
 mod supervise;
 
-const USAGE: &str = "usage: min-shell <daemon|launcher|clip|net|shot|clear>
+const USAGE: &str = "usage: min-shell <daemon|launcher|clip|net|bt|shot|clear>
 
   daemon    bar, OSD, notifications and clipboard history (start once per session)
   launcher  open or close the app launcher (needs the daemon)
   clip      open or close the clipboard history (needs the daemon)
   net       open or close the network manager (needs the daemon)
+  bt        open or close the Bluetooth manager (needs the daemon)
   shot      screenshot a region of the frozen screen (needs the daemon)
   clear     delete the clipboard history";
 
@@ -21,7 +23,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["daemon"] => daemon(),
-        [window @ ("launcher" | "clip" | "net" | "shot")] => ipc::send(window),
+        [window @ ("launcher" | "clip" | "net" | "bt" | "shot")] => ipc::send(window),
         ["clear"] => clipboard::clear(),
         _ => {
             eprintln!("{USAGE}");

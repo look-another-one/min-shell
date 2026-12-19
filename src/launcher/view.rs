@@ -1,7 +1,5 @@
 use super::Launcher;
-use gpui::{
-    Context, FontWeight, MouseButton, Window, div, img, prelude::*, px, rgb, uniform_list,
-};
+use gpui::{Context, FontWeight, MouseButton, Window, div, img, prelude::*, px, rgb, uniform_list};
 
 impl Launcher {
     fn row(&self, ix: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -42,18 +40,15 @@ impl Launcher {
                         .children(icon.map(|p| img(p).size(px(22.)))),
                 )
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(13.))
-                                .line_height(px(18.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(if on { rgb(0xf2f5f3) } else { rgb(0xdde4e3) })
-                                .child(title),
-                        ),
+                    div().flex_1().min_w_0().child(
+                        div()
+                            .truncate()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(if on { rgb(0xf2f5f3) } else { rgb(0xdde4e3) })
+                            .child(title),
+                    ),
                 ),
         )
     }

@@ -280,8 +280,7 @@ impl Render for History {
                         .child(title(item))
                         .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(
                             if item.is_image() {
-                                item
-                                    .mime
+                                item.mime
                                     .strip_prefix("image/")
                                     .unwrap_or(&item.mime)
                                     .to_uppercase()

@@ -9,18 +9,18 @@ use gpui::{
 use super::nm::{self, Adapter, Network, Res, Security, Snapshot};
 
 // Figma colours
-const BG: u32 = 0x171c1e;
-const PANE: u32 = 0x1b2023;
-const SUNKEN: u32 = 0x121719;
-const KEY: u32 = 0x252d30;
-const BORDER: u32 = 0x333e42;
-const TEXT: u32 = 0xeaf1ed;
-const SOFT: u32 = 0xa6b3b6;
-const MUTED: u32 = 0x8c9da1;
-const GREEN: u32 = 0xc4f494;
-const SEL_BG: u32 = 0x2a382d;
-const SEL_BORDER: u32 = 0x526b50;
-const AMBER: u32 = 0xf2d08a;
+pub(crate) const BG: u32 = 0x171c1e;
+pub(crate) const PANE: u32 = 0x1b2023;
+pub(crate) const SUNKEN: u32 = 0x121719;
+pub(crate) const KEY: u32 = 0x252d30;
+pub(crate) const BORDER: u32 = 0x333e42;
+pub(crate) const TEXT: u32 = 0xeaf1ed;
+pub(crate) const SOFT: u32 = 0xa6b3b6;
+pub(crate) const MUTED: u32 = 0x8c9da1;
+pub(crate) const GREEN: u32 = 0xc4f494;
+pub(crate) const SEL_BG: u32 = 0x2a382d;
+pub(crate) const SEL_BORDER: u32 = 0x526b50;
+pub(crate) const AMBER: u32 = 0xf2d08a;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
@@ -444,20 +444,20 @@ impl NetMan {
 
 // ---------- drawing ----------
 
-fn row() -> Div {
+pub(crate) fn row() -> Div {
     div().flex().items_center()
 }
-fn col() -> Div {
+pub(crate) fn col() -> Div {
     div().flex().flex_col()
 }
-fn text(s: impl Into<SharedString>, size: f32, color: u32) -> Div {
+pub(crate) fn text(s: impl Into<SharedString>, size: f32, color: u32) -> Div {
     div()
         .text_size(px(size))
         .line_height(px(size + 5.))
         .text_color(rgb(color))
         .child(s.into())
 }
-fn bold(s: impl Into<SharedString>, size: f32, color: u32) -> Div {
+pub(crate) fn bold(s: impl Into<SharedString>, size: f32, color: u32) -> Div {
     text(s, size, color).font_weight(FontWeight::BOLD)
 }
 fn keycap(k: &'static str, color: u32) -> Div {
@@ -469,14 +469,14 @@ fn keycap(k: &'static str, color: u32) -> Div {
         .border_color(rgb(BORDER))
         .child(text(k, 10., color))
 }
-fn chip(s: &'static str, fg: u32, bg: u32) -> Div {
+pub(crate) fn chip(s: &'static str, fg: u32, bg: u32) -> Div {
     div()
         .px(px(7.))
         .py(px(2.))
         .bg(rgb(bg))
         .child(bold(s, 10., fg))
 }
-fn properties(list: Vec<(&'static str, String)>) -> Div {
+pub(crate) fn properties(list: Vec<(&'static str, String)>) -> Div {
     col()
         .px(px(11.))
         .py(px(4.))
@@ -491,7 +491,7 @@ fn properties(list: Vec<(&'static str, String)>) -> Div {
                 .child(text(value, 11., TEXT))
         }))
 }
-fn command(k: &'static str, label: &'static str, state: &'static str) -> Div {
+pub(crate) fn command(k: &'static str, label: &'static str, state: &'static str) -> Div {
     row()
         .h(px(29.))
         .gap(px(9.))

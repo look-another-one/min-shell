@@ -1,7 +1,7 @@
 # min-shell
 
-One binary for the bar, app launcher, clipboard history, network manager, OSD
-and notifications. Built with GPUI for Wayland and MangoWM.
+One binary for the bar, app launcher, clipboard history, network manager,
+Bluetooth manager, OSD and notifications. Built with GPUI for Wayland and MangoWM.
 
 ## Commands
 
@@ -9,6 +9,7 @@ and notifications. Built with GPUI for Wayland and MangoWM.
     min-shell launcher   open/close the app launcher (needs the daemon)
     min-shell clip       open/close the clipboard history (needs the daemon)
     min-shell net        open/close the network manager (needs the daemon, uses nmcli)
+    min-shell bt         open/close the Bluetooth manager (needs the daemon, uses BlueZ)
     min-shell shot       screenshot a region of the frozen screen (needs the daemon, uses grim)
 
 The daemon owns every window. Other invocations talk to it over
@@ -26,7 +27,7 @@ StatusNotifierItem tray icons.
 - Click a tag to view it; click a client icon to focus it.
 - Tray icons: left click activates, middle click secondary action, right click
   opens the menu. Only one program can host the tray, so stop other bars.
-- Wi-Fi icon opens the network manager; speaker toggles mute, scroll changes
+- Wi-Fi icon opens the network manager, Bluetooth icon the Bluetooth manager; speaker toggles mute, scroll changes
   volume.
 
 ## Launcher
@@ -67,6 +68,27 @@ Wi-Fi and Ethernet via `nmcli` and NetworkManager (D-Bus only where needed).
 - `d` / `dd` — disconnect from the connected network (asks again to confirm)
 - `Esc` — close the window
 
+## Bluetooth manager
+
+Talks to BlueZ (`bluetoothd`) directly over the system D-Bus, no `bluetoothctl`.
+Needs `hardware.bluetooth.enable = true` on NixOS. Scanning runs only while the
+window is open.
+
+- `j`/`k` or arrows — move selection
+- `Enter` — connect to the selected device (pairs it first if needed, then
+  trusts and connects)
+- `r` — restart scanning
+- `b` — turn Bluetooth on or off
+- `t` — toggle trusted (trusted devices may reconnect on their own)
+- `d` / `dd` — disconnect the connected device (asks again to confirm)
+- `f` / `ff` — forget a paired device (asks again to confirm)
+- `y` / `n` — answer a pairing request (compare the shown code)
+- `Esc` — close the window
+
+Only confirm-style pairing is supported (headphones, speakers, mice, phones).
+Devices that need a typed PIN or passkey must be paired with `bluetoothctl`.
+Unnamed devices are hidden unless they are paired.
+
 ## OSD and notifications
 
 - **OSD** (`src/osd/`): volume/microphone, brightness, power profile and charger
@@ -103,7 +125,8 @@ Rust crates (`Cargo.toml`):
 - **gpui 0.3** + **gpui_platform 0.3** (wayland feature) — UI toolkit,
   windowing, layer-shell surfaces, rendering
 - **futures 0.3** — async channels and executors (internal event loops)
-- **zbus 5** — D-Bus client/server: `org.freedesktop.Notifications`
+- **zbus 5** — D-Bus client/server: `org.bluez` (Bluetooth manager and its
+  pairing agent), `org.freedesktop.Notifications`
   (notifications), `org.kde.StatusNotifierWatcher` / StatusNotifierItem (tray
   host and menus), and `org.freedesktop.DBus.Properties` /
   `net.hadess.PowerProfiles` (power profile OSD)
@@ -132,6 +155,8 @@ System backends and external tools (invoked at runtime):
   microphone state
 - **PulseAudio** via `pactl subscribe` — audio change events for the OSD
 - **StatusNotifierItem / D-Bus** — system tray hosting, activation and menus
+- **BlueZ** (`org.bluez` on the D-Bus system bus) — Bluetooth adapter and
+  device listing, discovery, pairing, connect, trust, forget
 - **D-Bus session bus** — notification daemon name
   `org.freedesktop.Notifications`
 - **D-Bus system bus** — `net.hadess.PowerProfiles` for the power-profile OSD
@@ -151,6 +176,8 @@ System backends and external tools (invoked at runtime):
 - `src/launcher/` — app search, `.desktop` parsing, icons, calculator
 - `src/clipboard/` — clipboard daemon (`clip.rs`), SQLite store, history UI
 - `src/network/` — NetworkManager backend (`nm.rs`) and network manager UI
+- `src/bluetooth/` — BlueZ backend and pairing agent (`bt.rs`) and Bluetooth manager UI
+  (reuses the network manager's widgets)
 - `src/osd/` — OSD watcher and view (volume, brightness, power profile, charger)
 - `src/notifications/` — D-Bus notification server and toast view
 - `src/screenshot/` — freeze (`capture.rs`), selection overlay (`view.rs`), save, copy and notify (`save.rs`)

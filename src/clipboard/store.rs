@@ -115,8 +115,7 @@ pub fn delete(db: &Connection, id: i64) {
 }
 
 pub fn clear(db: &Connection) {
-    if let Err(e) =
-        db.execute_batch("DELETE FROM items; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
+    if let Err(e) = db.execute_batch("DELETE FROM items; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
     {
         eprintln!("clipboard: clear failed: {e}");
     }
