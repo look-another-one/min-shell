@@ -19,3 +19,8 @@ uuid = { version = "1", features = ["v5"] }
 wayland-client = "0.31"
 wl-clipboard-rs = "0.9"
 zbus = "5"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

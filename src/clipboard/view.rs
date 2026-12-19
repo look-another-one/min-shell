@@ -78,14 +78,20 @@ impl History {
     }
 
     fn clear_now(&mut self) {
-        store::clear(&store::open());
+        match store::open() {
+            Ok(db) => store::clear(&db),
+            Err(e) => eprintln!("clipboard: {e}"),
+        }
         self.items.clear();
         self.selected = 0;
         self.scroll.scroll_to_item(0);
     }
 
     fn delete_now(&mut self, id: i64) {
-        store::delete(&store::open(), id);
+        match store::open() {
+            Ok(db) => store::delete(&db, id),
+            Err(e) => eprintln!("clipboard: {e}"),
+        }
         self.items.retain(|i| i.id != id);
         let last = self.visible().len().saturating_sub(1);
         self.selected = self.selected.min(last);
@@ -274,7 +280,11 @@ impl Render for History {
                         .child(title(item))
                         .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(
                             if item.is_image() {
-                                item.mime[6..].to_uppercase()
+                                item
+                                    .mime
+                                    .strip_prefix("image/")
+                                    .unwrap_or(&item.mime)
+                                    .to_uppercase()
                             } else {
                                 "Plain text".into()
                             },
@@ -503,7 +513,13 @@ impl Render for History {
 }
 
 pub fn open_window(cx: &mut App) -> Task<Result<WindowHandle<History>>> {
-    let items = store::all(&store::open()).unwrap_or_default();
+    let items = store::open()
+        .map_err(|e| e.to_string())
+        .and_then(|db| store::all(&db).map_err(|e| e.to_string()))
+        .unwrap_or_else(|e| {
+            eprintln!("clipboard: {e}");
+            Vec::new()
+        });
     let options = WindowOptions {
         titlebar: None,
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(

@@ -9,7 +9,7 @@ use wl_clipboard_rs::{
 const LIMIT: u64 = 20 * 1024 * 1024;
 
 pub fn daemon() -> Result<(), Box<dyn std::error::Error>> {
-    let db = store::open();
+    let db = store::open()?;
     let mut watcher = Watcher::new(ClipboardType::Regular, Seat::Unspecified)?;
     while let Some(event) = watcher.next_event()? {
         let ClipboardEvent::Changed {
@@ -57,7 +57,7 @@ pub fn daemon() -> Result<(), Box<dyn std::error::Error>> {
 
 /// Copies the item and moves it to the top. The resident daemon keeps serving it.
 pub fn put(id: i64) -> Result<(), Box<dyn std::error::Error>> {
-    let db = store::open();
+    let db = store::open()?;
     let item = store::get(&db, id)?;
     let (data, mime) = if item.is_image() {
         (

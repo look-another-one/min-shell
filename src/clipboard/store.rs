@@ -40,20 +40,18 @@ pub fn image_path(name: &str) -> PathBuf {
     data_dir().join("images").join(name)
 }
 
-pub fn open() -> Connection {
+pub fn open() -> Result<Connection, Box<dyn std::error::Error>> {
     use std::os::unix::fs::DirBuilderExt;
     // 0700: clipboard history is private
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
-        .create(data_dir().join("images"))
-        .expect("data dir");
-    let db = Connection::open(data_dir().join("history.db")).expect("open db");
+        .create(data_dir().join("images"))?;
+    let db = Connection::open(data_dir().join("history.db"))?;
     db.busy_timeout(std::time::Duration::from_secs(2)).ok();
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;
-        CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, hash TEXT UNIQUE, mime TEXT, body TEXT, time INTEGER);")
-        .expect("schema");
-    db
+        CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, hash TEXT UNIQUE, mime TEXT, body TEXT, time INTEGER);")?;
+    Ok(db)
 }
 
 pub fn add(db: &Connection, mime: &str, data: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
@@ -110,13 +108,18 @@ pub fn delete(db: &Connection, id: i64) {
         if item.is_image() {
             fs::remove_file(image_path(&item.body)).ok();
         }
-        db.execute("DELETE FROM items WHERE id = ?1", [id]).ok();
+        if let Err(e) = db.execute("DELETE FROM items WHERE id = ?1", [id]) {
+            eprintln!("clipboard: delete failed: {e}");
+        }
     }
 }
 
 pub fn clear(db: &Connection) {
-    db.execute_batch("DELETE FROM items; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
-        .ok();
+    if let Err(e) =
+        db.execute_batch("DELETE FROM items; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
+    {
+        eprintln!("clipboard: clear failed: {e}");
+    }
     fs::remove_dir_all(data_dir().join("images")).ok();
     fs::create_dir_all(data_dir().join("images")).ok();
 }

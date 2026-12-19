@@ -8,7 +8,7 @@ use std::{
     collections::HashMap,
     error::Error,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::Duration,
 };
@@ -51,6 +51,11 @@ pub struct Entry {
 
 type Registry = Arc<Mutex<Vec<(String, String)>>>;
 
+/// A panic elsewhere must not leave the tray locked forever.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 struct Watcher {
     items: Registry,
 }
@@ -71,7 +76,7 @@ impl Watcher {
         } else {
             (service.to_string(), "/StatusNotifierItem".to_string())
         };
-        let mut items = self.items.lock().unwrap();
+        let mut items = lock(&self.items);
         if !items.contains(&item) {
             items.push(item);
         }
@@ -81,9 +86,7 @@ impl Watcher {
 
     #[zbus(property)]
     fn registered_status_notifier_items(&self) -> Vec<String> {
-        self.items
-            .lock()
-            .unwrap()
+        lock(&self.items)
             .iter()
             .map(|(s, p)| format!("{s}{p}"))
             .collect()
@@ -250,13 +253,13 @@ fn serve(tx: &UnboundedSender<Msg>) -> Result<(), Box<dyn Error>> {
     let mut sent = Vec::new();
 
     loop {
-        let registered = items.lock().unwrap().clone();
+        let registered = lock(&items).clone();
         let mut list = Vec::new();
         for key in &registered {
             let (service, path) = key;
             let Ok(props) = properties(&conn, service, path) else {
                 if !alive(&conn, service) {
-                    items.lock().unwrap().retain(|i| i != key);
+                    lock(&items).retain(|i| i != key);
                     cache.remove(key);
                 }
                 continue;

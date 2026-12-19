@@ -1,5 +1,5 @@
 mod nm;
-mod ui;
+mod view;
 
 use gpui::{
     App, AppContext, Bounds, Result, Task, WindowBackgroundAppearance, WindowBounds, WindowHandle,
@@ -8,7 +8,7 @@ use gpui::{
     point, px, size,
 };
 
-pub fn open(cx: &mut App) -> Task<Result<WindowHandle<ui::NetMan>>> {
+pub fn open(cx: &mut App) -> Task<Result<WindowHandle<view::NetMan>>> {
     let options = WindowOptions {
         titlebar: None,
         app_id: Some("netman".into()),
@@ -27,6 +27,6 @@ pub fn open(cx: &mut App) -> Task<Result<WindowHandle<ui::NetMan>>> {
         ..Default::default()
     };
     cx.open_window(options, |window, cx| {
-        cx.new(|cx| ui::NetMan::new(window, cx))
+        cx.new(|cx| view::NetMan::new(window, cx))
     })
 }

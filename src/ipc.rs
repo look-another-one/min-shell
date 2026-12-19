@@ -12,7 +12,10 @@ use std::{
 };
 
 fn socket() -> PathBuf {
-    PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR unset"))
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        // SAFETY: getuid has no preconditions and cannot fail
+        .unwrap_or_else(|| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })))
         .join("min-shell.sock")
 }
 
@@ -25,13 +28,13 @@ pub fn send(command: &str) {
     }
 }
 
-/// None if a daemon is already listening.
-pub fn listen() -> Option<UnixListener> {
+/// Ok(None) if a daemon is already listening.
+pub fn listen() -> io::Result<Option<UnixListener>> {
     if UnixStream::connect(socket()).is_ok() {
-        return None;
+        return Ok(None);
     }
     std::fs::remove_file(socket()).ok();
-    Some(UnixListener::bind(socket()).expect("bind socket"))
+    UnixListener::bind(socket()).map(Some)
 }
 
 /// One window, as the list every command answers with.
@@ -48,6 +51,8 @@ pub fn serve(cx: &mut App, listener: UnixListener) {
         let apps = Rc::new(RefCell::new(first.await));
         cx.update(|cx| launcher::preload_icons(&apps.borrow(), cx));
         let mut open: Option<(String, Vec<AnyWindowHandle>)> = None;
+        // the screenshot overlay is kept apart, so it can capture the window in `open`
+        let mut shot: Vec<AnyWindowHandle> = Vec::new();
         loop {
             let l = listener.clone();
             let request = cx
@@ -60,6 +65,24 @@ pub fn serve(cx: &mut App, listener: UnixListener) {
             let Ok(command) = request else { break };
             // empty: another daemon checking whether we are alive
             if command.is_empty() {
+                continue;
+            }
+
+            if command == "shot" {
+                // other windows stay up and appear in the capture;
+                // asking again cancels (windows already dismissed fail to close)
+                let mut cancelled = false;
+                for w in shot.drain(..) {
+                    cancelled |= cx
+                        .update(|cx| w.update(cx, |_, window, _| window.remove_window()))
+                        .is_ok();
+                }
+                if !cancelled {
+                    match screenshot::open(cx).await {
+                        Ok(w) => shot = w,
+                        Err(e) => eprintln!("cannot open {command}: {e}"),
+                    }
+                }
                 continue;
             }
 
@@ -85,7 +108,6 @@ pub fn serve(cx: &mut App, listener: UnixListener) {
                 }
                 "clip" => one(cx.update(clipboard::open).await),
                 "net" => one(cx.update(network::open).await),
-                "shot" => screenshot::open(cx).await,
                 _ => continue,
             };
             match windows {

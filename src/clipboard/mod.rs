@@ -1,8 +1,8 @@
 mod clip;
 mod store;
-mod ui;
+mod view;
 
-pub use ui::open_window as open;
+pub use view::open_window as open;
 
 /// Records history for as long as the daemon runs.
 pub fn start() {
@@ -10,5 +10,11 @@ pub fn start() {
 }
 
 pub fn clear() {
-    store::clear(&store::open());
+    match store::open() {
+        Ok(db) => store::clear(&db),
+        Err(e) => {
+            eprintln!("min-shell: {e}");
+            std::process::exit(1);
+        }
+    }
 }

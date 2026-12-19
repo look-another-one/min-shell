@@ -50,6 +50,9 @@ impl Overlay {
     /// pixels when the output is scaled.
     fn pixel_rect(&self, view: Size<Pixels>, (x, y, w, h): Rect) -> (u32, u32, u32, u32) {
         let (iw, ih) = (self.pixels.width(), self.pixels.height());
+        if iw == 0 || ih == 0 {
+            return (0, 0, 0, 0);
+        }
         let sx = iw as f32 / view.width.as_f32();
         let sy = ih as f32 / view.height.as_f32();
         let left = ((x * sx).round() as u32).min(iw - 1);

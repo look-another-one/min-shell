@@ -80,7 +80,8 @@ Wi-Fi and Ethernet via `nmcli` and NetworkManager (D-Bus only where needed).
 `min-shell shot` freezes every output, dims it and lets you drag a region.
 Releasing the mouse saves a PNG to `~/Pictures/Screenshots`, copies it to the
 clipboard and sends a notification with a thumbnail. `Esc` or a right click
-cancels, and so does running the command again. A selection stays on one
+cancels, and so does running the command again. Other windows, such as the
+launcher, stay up and show in the capture. A selection stays on one
 output. Bind it in MangoWM:
 
     bind=NONE,Print,spawn,min-shell shot

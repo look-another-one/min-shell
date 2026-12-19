@@ -32,8 +32,13 @@ fn main() {
 
 fn daemon() {
     // the socket doubles as the single-instance lock
-    let Some(listener) = ipc::listen() else {
-        return eprintln!("min-shell: daemon already running");
+    let listener = match ipc::listen() {
+        Ok(Some(l)) => l,
+        Ok(None) => return eprintln!("min-shell: daemon already running"),
+        Err(e) => {
+            eprintln!("min-shell: cannot bind socket: {e}");
+            std::process::exit(1);
+        }
     };
     gpui_platform::application()
         .with_quit_mode(gpui::QuitMode::Explicit) // stay alive with no windows

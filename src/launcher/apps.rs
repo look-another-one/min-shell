@@ -8,7 +8,6 @@ use std::{
 
 pub struct App {
     pub name: String,
-    pub subtitle: String,
     pub icon: Option<PathBuf>,
     keywords: String,
     exec: Vec<String>,
@@ -70,7 +69,6 @@ pub fn load() -> Vec<App> {
 
         apps.push(App {
             name: name.into_owned(),
-            subtitle,
             icon,
             keywords,
             // drop field codes such as %u and %F

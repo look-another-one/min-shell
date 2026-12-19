@@ -76,7 +76,8 @@ fn cpu_times() -> Option<(u64, u64)> {
         .filter_map(|n| n.parse().ok())
         .collect();
     let total: u64 = v.iter().sum();
-    Some((total - v.get(3)? - v.get(4)?, total))
+    let idle = v.get(3)?.checked_add(*v.get(4)?)?;
+    Some((total.checked_sub(idle)?, total))
 }
 
 fn ram() -> Option<u32> {
@@ -89,8 +90,8 @@ fn ram() -> Option<u32> {
             .parse()
             .ok()
     };
-    let total = kb("MemTotal:")?;
-    Some(((total - kb("MemAvailable:")?) * 100 / total) as u32)
+    let total = kb("MemTotal:").filter(|&t| t > 0)?;
+    Some((total.checked_sub(kb("MemAvailable:")?)? * 100 / total) as u32)
 }
 
 /// The CPU sensor: k10temp on AMD, coretemp on Intel.

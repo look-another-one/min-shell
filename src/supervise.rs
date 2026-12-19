@@ -2,6 +2,7 @@
 
 use std::{
     error::Error,
+    panic::{AssertUnwindSafe, catch_unwind},
     thread,
     time::{Duration, Instant},
 };
@@ -14,9 +15,11 @@ where
         let mut wait = 1;
         loop {
             let started = Instant::now();
-            match job() {
-                Ok(()) => eprintln!("{name}: stopped"),
-                Err(e) => eprintln!("{name}: {e}"),
+            // a panic must restart the job too, not silently end its thread
+            match catch_unwind(AssertUnwindSafe(&job)) {
+                Ok(Ok(())) => eprintln!("{name}: stopped"),
+                Ok(Err(e)) => eprintln!("{name}: {e}"),
+                Err(_) => eprintln!("{name}: panicked"),
             }
             // a job that ran for a while was healthy: start the backoff over
             wait = if started.elapsed() > Duration::from_secs(30) {

@@ -83,8 +83,9 @@ fn audio(tx: Tx) {
                 {
                     continue;
                 }
-                if changed(&mut sink, volume(SINK)) {
-                    let (v, muted) = sink.unwrap();
+                if changed(&mut sink, volume(SINK))
+                    && let Some((v, muted)) = sink
+                {
                     let device = device(SINK, "Speakers");
                     osd(
                         &tx,
@@ -103,8 +104,10 @@ fn audio(tx: Tx) {
                     );
                 }
                 let old_muted = mic.map(|m| m.1);
-                if changed(&mut mic, volume(SOURCE)) && old_muted != mic.map(|m| m.1) {
-                    let (v, muted) = mic.unwrap();
+                if changed(&mut mic, volume(SOURCE))
+                    && old_muted != mic.map(|m| m.1)
+                    && let Some((v, muted)) = mic
+                {
                     let device = device(SOURCE, "Microphone");
                     osd(
                         &tx,
@@ -155,10 +158,14 @@ fn sysfs(tx: Tx) {
         let pct = backlight.as_ref().and_then(|b| {
             let now: f32 = read(b.join("brightness"))?.parse().ok()?;
             let max: f32 = read(b.join("max_brightness"))?.parse().ok()?;
+            if max <= 0. {
+                return None;
+            }
             Some((now * 100. / max).round() as u32)
         });
-        if changed(&mut bright, pct) {
-            let percent = bright.unwrap();
+        if changed(&mut bright, pct)
+            && let Some(percent) = bright
+        {
             osd(
                 &tx,
                 Osd::Level {
