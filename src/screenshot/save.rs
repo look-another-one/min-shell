@@ -1,6 +1,6 @@
 //! Saves the selection, copies it to the clipboard and tells the user.
 use image::{
-    ExtendedColorType, ImageEncoder, RgbaImage,
+    DynamicImage, ExtendedColorType, ImageEncoder, RgbaImage,
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 use std::os::unix::process::CommandExt;
@@ -16,13 +16,23 @@ use zbus::zvariant::Value;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+/// Where a finished screenshot goes.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Output {
+    /// The file and the clipboard.
+    Done,
+    Copy,
+    Save,
+}
+
 /// Works in the background: the overlay is already gone.
-pub fn spawn(image: RgbaImage) {
-    thread::spawn(move || match run(&image) {
-        Ok(path) => {
+pub fn spawn(image: RgbaImage, output: Output) {
+    thread::spawn(move || match run(image, output) {
+        Ok(Some(path)) => {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             notify("Screenshot saved", &name, Some(&path));
         }
+        Ok(None) => notify("Screenshot copied", "", None),
         Err(e) => {
             eprintln!("screenshot: {e}");
             notify("Screenshot failed", &e.to_string(), None);
@@ -35,27 +45,39 @@ pub fn failed(reason: &str) {
     thread::spawn(move || notify("Screenshot failed", &reason, None));
 }
 
-fn run(image: &RgbaImage) -> Result<PathBuf> {
+fn run(image: RgbaImage, output: Output) -> Result<Option<PathBuf>> {
+    // a screen has no transparency, so leave alpha out; one fixed filter is much
+    // quicker than trying them all on every row
+    let image = DynamicImage::ImageRgba8(image).into_rgb8();
     let mut png = Vec::new();
-    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Adaptive)
-        .write_image(
-            image.as_raw(),
-            image.width(),
-            image.height(),
-            ExtendedColorType::Rgba8,
-        )?;
+    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Up).write_image(
+        image.as_raw(),
+        image.width(),
+        image.height(),
+        ExtendedColorType::Rgb8,
+    )?;
 
-    let home = std::env::var_os("HOME").ok_or("HOME unset")?;
-    let dir = PathBuf::from(home).join("Pictures/Screenshots");
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join(format!("{}.png", stamp()));
-    std::fs::write(&path, &png)?;
-
-    // the file is saved either way, so a failed copy is not a failed screenshot
-    if let Err(e) = copy(&png) {
-        eprintln!("screenshot: wl-copy: {e}");
+    let mut saved = None;
+    if output != Output::Copy {
+        let home = std::env::var_os("HOME").ok_or("HOME unset")?;
+        let dir = PathBuf::from(home).join("Pictures/Screenshots");
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("{}.png", stamp()));
+        std::fs::write(&path, &png)?;
+        saved = Some(path);
     }
-    Ok(path)
+    match output {
+        Output::Save => {}
+        // nothing else was asked of a copy, so its failure is the screenshot's
+        Output::Copy => copy(&png)?,
+        // the file is saved, so a failed copy is not a failed screenshot
+        Output::Done => {
+            if let Err(e) = copy(&png) {
+                eprintln!("screenshot: wl-copy: {e}");
+            }
+        }
+    }
+    Ok(saved)
 }
 
 /// Local time as a file name: 2026-12-18_14-03-22.

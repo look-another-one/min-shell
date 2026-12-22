@@ -10,7 +10,7 @@ Bluetooth manager, OSD and notifications. Built with GPUI for Wayland and MangoW
     min-shell clip       open/close the clipboard history (needs the daemon)
     min-shell net        open/close the network manager (needs the daemon, uses nmcli)
     min-shell bt         open/close the Bluetooth manager (needs the daemon, uses BlueZ)
-    min-shell shot       screenshot a region of the frozen screen (needs the daemon, uses grim)
+    min-shell shot       screenshot and annotate a region of the frozen screen (needs the daemon)
 
 The daemon owns every window. Other invocations talk to it over
 `$XDG_RUNTIME_DIR/min-shell.sock`, which also acts as the single-instance lock.
@@ -100,11 +100,21 @@ Unnamed devices are hidden unless they are paired.
 ## Screenshot
 
 `min-shell shot` freezes every output, dims it and lets you drag a region.
-Releasing the mouse saves a PNG to `~/Pictures/Screenshots`, copies it to the
-clipboard and sends a notification with a thumbnail. `Esc` or a right click
-cancels, and so does running the command again. Other windows, such as the
-launcher, stay up and show in the capture. A selection stays on one
-output. Bind it in MangoWM:
+Releasing the mouse starts annotating; `Enter` saves a PNG to
+`~/Pictures/Screenshots`, copies it to the clipboard and sends a notification
+with a thumbnail. `Esc` or a right click cancels, and so does running the
+command again. Other windows, such as the launcher, stay up and show in the
+capture. A selection stays on one output.
+
+Annotating: drag on the selection to draw. The toolbar has Cancel, Undo/Redo, the
+tools, colors, size, and Copy / Save / Done. Keys: `b` brush, `h` marker, `l` line,
+`a` arrow (default), `r` rect, `f` box, `o` oval, `n` number, `x` pixelate;
+`1`-`6` color, `[` `]` size, `u` / `Shift+u` undo / redo, `Enter` or `Space` done
+(file and clipboard), `Ctrl+C` copy only, `Ctrl+S` save only, `Esc` cancel.
+`Shift` while dragging snaps lines to 45° and shapes to squares. Pixelate hides
+detail, not secrets: use a box for those.
+
+Bind it in MangoWM:
 
     bind=NONE,Print,spawn,min-shell shot
 
@@ -115,7 +125,7 @@ output. Bind it in MangoWM:
 
 Development: `nix develop`, then `cargo run -- daemon`. Needs Rust 1.100+.
 
-Runtime tools: clipboard via `wl-clipboard-rs`, `grim` (screenshots), `nmcli`, `wpctl`, `pactl`, and
+Runtime tools: clipboard via `wl-clipboard-rs`, `grim` (screenshots on rotated outputs), `nmcli`, `wpctl`, `pactl`, and
 `pulseaudio`/`wireplumber` (added to `PATH` by the Nix wrapper).
 
 ## Libraries and backends
@@ -180,5 +190,5 @@ System backends and external tools (invoked at runtime):
   (reuses the network manager's widgets)
 - `src/osd/` — OSD watcher and view (volume, brightness, power profile, charger)
 - `src/notifications/` — D-Bus notification server and toast view
-- `src/screenshot/` — freeze (`capture.rs`), selection overlay (`view.rs`), save, copy and notify (`save.rs`)
+- `src/screenshot/` — freeze through wlr-screencopy (`capture.rs`), selection overlay (`view.rs`), marks (`annotate.rs`), save, copy and notify (`save.rs`)
 - `src/supervise.rs` — restart supervision for background workers

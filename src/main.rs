@@ -16,7 +16,7 @@ const USAGE: &str = "usage: min-shell <daemon|launcher|clip|net|bt|shot|clear>
   clip      open or close the clipboard history (needs the daemon)
   net       open or close the network manager (needs the daemon)
   bt        open or close the Bluetooth manager (needs the daemon)
-  shot      screenshot a region of the frozen screen (needs the daemon)
+  shot      screenshot and annotate a region of the frozen screen (needs the daemon)
   clear     delete the clipboard history";
 
 fn main() {

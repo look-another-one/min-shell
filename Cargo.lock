@@ -2940,8 +2940,10 @@ dependencies = [
  "qrcode",
  "rusqlite",
  "serde_json",
+ "tiny-skia",
  "uuid",
  "wayland-client",
+ "wayland-protocols-wlr",
  "wl-clipboard-rs",
  "zbus 5.19.0",
 ]
