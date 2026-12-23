@@ -1,6 +1,6 @@
 //! The daemon owns every window; other invocations ask for one over a socket.
 
-use crate::{bluetooth, clipboard, launcher, network, screenshot};
+use crate::{bluetooth, clipboard, launcher, network, notifications, screenshot};
 use gpui::{AnyWindowHandle, App, AppContext};
 use std::{
     cell::RefCell,
@@ -65,6 +65,11 @@ pub fn serve(cx: &mut App, listener: UnixListener) {
             let Ok(command) = request else { break };
             // empty: another daemon checking whether we are alive
             if command.is_empty() {
+                continue;
+            }
+
+            if command == "dnd" {
+                notifications::dnd();
                 continue;
             }
 

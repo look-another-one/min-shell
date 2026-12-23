@@ -11,6 +11,7 @@ Bluetooth manager, OSD and notifications. Built with GPUI for Wayland and MangoW
     min-shell net        open/close the network manager (needs the daemon, uses nmcli)
     min-shell bt         open/close the Bluetooth manager (needs the daemon, uses BlueZ)
     min-shell shot       screenshot and annotate a region of the frozen screen (needs the daemon)
+    min-shell dnd        turn Do Not Disturb on or off (needs the daemon)
 
 The daemon owns every window. Other invocations talk to it over
 `$XDG_RUNTIME_DIR/min-shell.sock`, which also acts as the single-instance lock.
@@ -95,7 +96,18 @@ Unnamed devices are hidden unless they are paired.
   changes, shown briefly at the bottom of the screen.
 - **Notifications** (`src/notifications/`): serves
   `org.freedesktop.Notifications` on the session bus and draws toast windows at
-  the top right. Click a toast to dismiss it.
+  the top right, oldest against the edge. Up to four show at once and the rest
+  wait for a free slot; a toast's time starts when it appears.
+  - The pointer over a toast pauses its countdown bar. Click it to run the app's
+    default action, or to dismiss it when there is none; right click dismisses.
+  - Action buttons (up to four), the sender's `image-data` picture or image file,
+    and the app name from its desktop entry are shown. The tags `b i u a img br`
+    are stripped from the body.
+  - Apps get `NotificationClosed` (expired, dismissed or closed by call) and
+    `ActionInvoked`, sent to the app that owns the notification only.
+  - Critical notifications stay until dismissed. `min-shell dnd` turns Do Not
+    Disturb on or off; it hides what is up and holds back new toasts except
+    critical ones.
 
 ## Screenshot
 
@@ -189,6 +201,6 @@ System backends and external tools (invoked at runtime):
 - `src/bluetooth/` — BlueZ backend and pairing agent (`bt.rs`) and Bluetooth manager UI
   (reuses the network manager's widgets)
 - `src/osd/` — OSD watcher and view (volume, brightness, power profile, charger)
-- `src/notifications/` — D-Bus notification server and toast view
+- `src/notifications/` — D-Bus notification server (`notify.rs`), what is on screen (`mod.rs`), text helpers, toast view
 - `src/screenshot/` — freeze through wlr-screencopy (`capture.rs`), selection overlay (`view.rs`), marks (`annotate.rs`), save, copy and notify (`save.rs`)
 - `src/supervise.rs` — restart supervision for background workers
