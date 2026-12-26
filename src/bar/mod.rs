@@ -3,6 +3,7 @@
 mod icons;
 mod mango;
 mod menu;
+mod privacy;
 mod stats;
 mod tray;
 mod view;
@@ -18,6 +19,7 @@ pub enum Msg {
     Clients(Vec<mango::Client>),
     Stats(stats::Stats),
     Tray(Vec<tray::Item>),
+    Privacy(privacy::Privacy),
 }
 
 /// Latest readings, shared by every bar.
@@ -27,6 +29,7 @@ pub struct State {
     pub clients: Vec<mango::Client>,
     pub stats: stats::Stats,
     pub tray: Vec<tray::Item>,
+    pub privacy: privacy::Privacy,
     /// The open tray menu and the item it belongs to.
     pub menu: Option<(String, AnyWindowHandle)>,
 }
@@ -38,6 +41,7 @@ pub fn start(cx: &mut App) {
     let (tx, mut rx) = mpsc::unbounded();
     mango::spawn(socket.into(), tx.clone());
     stats::spawn(tx.clone());
+    privacy::spawn(tx.clone());
     tray::spawn(tx);
 
     let state = cx.new(|_| State::default());
@@ -50,6 +54,7 @@ pub fn start(cx: &mut App) {
                         Msg::Monitors(m) => replace(&mut s.monitors, m),
                         Msg::Clients(c) => replace(&mut s.clients, c),
                         Msg::Stats(v) => replace(&mut s.stats, v),
+                        Msg::Privacy(p) => replace(&mut s.privacy, p),
                         Msg::Tray(items) => {
                             // free the textures of icons that are gone
                             for old in &s.tray {

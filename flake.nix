@@ -41,7 +41,7 @@
         postFixup = ''
           patchelf --add-rpath ${lib.makeLibraryPath runtimeLibs} $out/bin/min-shell
           wrapProgram $out/bin/min-shell \
-            --suffix PATH : ${lib.makeBinPath (with pkgs; [ pulseaudio wireplumber ])}
+            --suffix PATH : ${lib.makeBinPath (with pkgs; [ pipewire pulseaudio wireplumber ])}
         '';
 
         meta.mainProgram = "min-shell";
@@ -52,7 +52,7 @@
 
       devShells.${system}.default = pkgs.mkShell {
         inputsFrom = [ min-shell ];
-        packages = with pkgs; [ rust-analyzer grim pulseaudio wireplumber wl-clipboard ];
+        packages = with pkgs; [ rust-analyzer grim pipewire pulseaudio wireplumber wl-clipboard ];
         LD_LIBRARY_PATH = lib.makeLibraryPath runtimeLibs;
       };
     };

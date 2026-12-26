@@ -19,6 +19,7 @@ const GREEN: u32 = 0xc4f494;
 const ACTIVE_BG: u32 = 0x2a382d;
 const ACTIVE_BORDER: u32 = 0x526b50;
 const URGENT: u32 = 0xf2a27a;
+const RED: u32 = 0xf28b82;
 
 const FONT: &str = "JetBrains Mono";
 const NERD: &str = "JetBrainsMono Nerd Font";
@@ -38,6 +39,9 @@ mod glyph {
     pub const VOLUME: &str = "\u{f057e}";
     pub const VOLUME_OFF: &str = "\u{f0581}";
     pub const OVERVIEW: &str = "\u{f11d9}";
+    pub const MIC: &str = "\u{f036c}";
+    pub const CAMERA: &str = "\u{f0567}";
+    pub const SCREEN_SHARE: &str = "\u{f0483}";
 }
 
 /// Power saver -> balanced -> performance, then round again.
@@ -300,6 +304,18 @@ impl Render for Bar {
                 )
             });
 
+        // shown only while something is capturing
+        let p = state.privacy;
+        let capturing: Vec<Div> = [
+            (p.mic, glyph::MIC, URGENT),
+            (p.camera || s.camera, glyph::CAMERA, GREEN),
+            (p.screen, glyph::SCREEN_SHARE, RED),
+        ]
+        .into_iter()
+        .filter(|(on, _, _)| *on)
+        .map(|(_, glyph, color)| icon(glyph, color))
+        .collect();
+
         // laid over the whole bar, so it stays centred whatever the sides hold
         let clock = div()
             .absolute()
@@ -318,7 +334,11 @@ impl Render for Bar {
                             .child(s.time.clone()),
                     )
                     .child(div().w(px(1.)).h(px(14.)).bg(rgb(BORDER)))
-                    .child(s.date.clone()),
+                    .child(s.date.clone())
+                    .when(!capturing.is_empty(), |d| {
+                        d.child(div().w(px(1.)).h(px(14.)).bg(rgb(BORDER)))
+                            .children(capturing)
+                    }),
             );
 
         let temp = s.temp.map(|t| {

@@ -24,6 +24,8 @@ pub struct Stats {
     pub bluetooth: bool,
     pub bluetooth_connected: bool,
     pub muted: bool,
+    /// A program holds a video device directly, bypassing PipeWire.
+    pub camera: bool,
 }
 
 fn read(path: impl AsRef<Path>) -> Option<String> {
@@ -159,11 +161,30 @@ fn muted() -> bool {
         .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("MUTED"))
 }
 
+/// Browsers and many apps open /dev/video* themselves, so PipeWire never sees them.
+fn camera_open() -> bool {
+    entries("/proc").iter().any(|process| {
+        // unreadable for other users' processes, which are skipped
+        let Ok(fds) = fs::read_dir(process.join("fd")) else {
+            return false;
+        };
+        let holds_video = fds.flatten().any(|fd| {
+            fs::read_link(fd.path())
+                .is_ok_and(|t| t.to_string_lossy().starts_with("/dev/video"))
+        });
+        // the PipeWire daemons are brokers: their clients show up as links
+        holds_video
+            && read(process.join("comm"))
+                .is_some_and(|c| !c.contains("pipewire") && !c.contains("wireplumber"))
+    })
+}
+
 pub fn spawn(tx: UnboundedSender<Msg>) {
     thread::spawn(move || {
         let sensor = cpu_sensor();
         let mut last = cpu_times().unwrap_or_default();
         let mut stats = Stats::default();
+        let mut held = false;
         for tick in 0u64.. {
             (stats.time, stats.date) = clock();
             // cheap, but no need to jitter every second
@@ -182,6 +203,10 @@ pub fn spawn(tx: UnboundedSender<Msg>) {
                 stats.bluetooth = bluetooth();
                 stats.bluetooth_connected = bluetooth_connected();
                 stats.muted = muted();
+                // two samples in a row, so a quick capability probe does not show
+                let open = camera_open();
+                stats.camera = open && held;
+                held = open;
             }
             if tx.unbounded_send(Msg::Stats(stats.clone())).is_err() {
                 break;

@@ -30,6 +30,12 @@ StatusNotifierItem tray icons.
   opens the menu. Only one program can host the tray, so stop other bars.
 - Wi-Fi icon opens the network manager, Bluetooth icon the Bluetooth manager; speaker toggles mute, scroll changes
   volume.
+- Icons appear next to the clock while the microphone (orange), camera (green)
+  or a screen share (red) is in use. Microphone and screen share come from
+  PipeWire links (`pw-dump --monitor`); the camera also from programs holding
+  `/dev/video*`. Screen share is recognised by the `xdpw-stream` of
+  xdg-desktop-portal-wlr. Capture through wlr-screencopy (`grim`, `wf-recorder`)
+  is not seen.
 
 ## Launcher
 
@@ -137,8 +143,8 @@ Bind it in MangoWM:
 
 Development: `nix develop`, then `cargo run -- daemon`. Needs Rust 1.100+.
 
-Runtime tools: clipboard via `wl-clipboard-rs`, `grim` (screenshots on rotated outputs), `nmcli`, `wpctl`, `pactl`, and
-`pulseaudio`/`wireplumber` (added to `PATH` by the Nix wrapper).
+Runtime tools: clipboard via `wl-clipboard-rs`, `grim` (screenshots on rotated outputs), `nmcli`, `wpctl`, `pactl`, `pw-dump`, and
+`pipewire`/`pulseaudio`/`wireplumber` (added to `PATH` by the Nix wrapper).
 
 ## Libraries and backends
 
