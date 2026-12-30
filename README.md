@@ -11,11 +11,19 @@ Bluetooth manager, OSD and notifications. Built with GPUI for Wayland and MangoW
     min-shell net        open/close the network manager (needs the daemon, uses nmcli)
     min-shell bt         open/close the Bluetooth manager (needs the daemon, uses BlueZ)
     min-shell shot       screenshot and annotate a region of the frozen screen (needs the daemon)
+    min-shell time       open/close screen time per app (needs the daemon)
     min-shell dnd        turn Do Not Disturb on or off (needs the daemon)
 
 The daemon owns every window. Other invocations talk to it over
 `$XDG_RUNTIME_DIR/min-shell.sock`, which also acts as the single-instance lock.
 The layer-shell options and shared IPC live in `src/ipc.rs`.
+
+## Screen time
+
+The daemon adds 5 s to the focused app every 5 s (`get focusing-client`), and
+pauses after 2 minutes without input unless something inhibits idle, such as a
+video. `min-shell time` shows today or the last 7 days (`Tab`). Data is in
+`$XDG_DATA_HOME/min-shell/screentime.db`.
 
 ## Bar
 
