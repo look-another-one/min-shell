@@ -2,7 +2,9 @@ use super::{
     Event, Tx,
     view::{Osd, icon},
 };
+use crate::supervise;
 use std::{
+    error::Error,
     fs,
     io::{BufRead, BufReader},
     path::PathBuf,
@@ -27,10 +29,16 @@ fn changed<T: PartialEq>(last: &mut Option<T>, new: Option<T>) -> bool {
 
 pub fn spawn(tx: Tx) {
     let t = tx.clone();
-    thread::spawn(move || audio(t));
+    supervise::spawn("osd audio", move || {
+        audio(t.clone());
+        Ok(())
+    });
     let t = tx.clone();
-    thread::spawn(move || sysfs(t));
-    thread::spawn(move || profile(tx));
+    supervise::spawn("osd sysfs", move || {
+        sysfs(t.clone());
+        Ok(())
+    });
+    supervise::spawn("osd power profile", move || profile(&tx));
 }
 
 /// (volume in percent, muted)
@@ -73,6 +81,8 @@ fn audio(tx: Tx) {
             .env("LC_ALL", "C")
             .stdout(Stdio::piped())
             .spawn();
+        // read the current state, also after PipeWire restarts
+        crate::bar::audio_changed();
         if let Ok(mut child) = child {
             let lines = BufReader::new(child.stdout.take().unwrap()).lines();
             for line in lines.map_while(Result::ok) {
@@ -83,6 +93,8 @@ fn audio(tx: Tx) {
                 {
                     continue;
                 }
+                // also covers mute keys and other mixers
+                crate::bar::audio_changed();
                 if changed(&mut sink, volume(SINK))
                     && let Some((v, muted)) = sink
                 {
@@ -197,28 +209,28 @@ fn sysfs(tx: Tx) {
     }
 }
 
-fn profile(tx: Tx) {
-    let proxy = zbus::blocking::Connection::system().and_then(|c| {
-        zbus::blocking::Proxy::new(
-            &c,
-            "net.hadess.PowerProfiles",
-            "/net/hadess/PowerProfiles",
-            "net.hadess.PowerProfiles",
-        )
-    });
-    let Ok(proxy) = proxy else { return };
-    let mut last = None;
-    loop {
-        let now = proxy.get_property::<String>("ActiveProfile").ok();
-        if changed(&mut last, now) {
+/// Sleeps until D-Bus says the profile changed.
+fn profile(tx: &Tx) -> Result<(), Box<dyn Error>> {
+    let bus = zbus::blocking::Connection::system()?;
+    let proxy = zbus::blocking::Proxy::new(
+        &bus,
+        "net.hadess.PowerProfiles",
+        "/net/hadess/PowerProfiles",
+        "net.hadess.PowerProfiles",
+    )?;
+    // subscribe before the first read, so no change slips in between
+    let changes = proxy.receive_property_changed::<String>("ActiveProfile");
+    let mut last = proxy.get_property::<String>("ActiveProfile").ok();
+    for change in changes {
+        if changed(&mut last, change.get().ok()) {
             let (glyph, text) = match last.as_deref() {
                 Some("power-saver") => (icon::LEAF, "Power Saver".to_string()),
                 Some("balanced") => (icon::SCALE, "Balanced".to_string()),
                 Some("performance") => (icon::BOLT, "Performance".to_string()),
                 other => (icon::BOLT, other.unwrap_or("?").to_string()),
             };
-            osd(&tx, Osd::Status { icon: glyph, text });
+            osd(tx, Osd::Status { icon: glyph, text });
         }
-        thread::sleep(Duration::from_millis(500));
     }
+    Ok(())
 }

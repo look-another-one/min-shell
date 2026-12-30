@@ -231,7 +231,10 @@ fn tag_chip(tag: &mango::Tag, clients: &[&mango::Client]) -> Div {
 
 fn wpctl(args: &'static [&'static str]) {
     // the audio watcher sees the change and shows the OSD
-    std::thread::spawn(move || Command::new("wpctl").args(args).status());
+    std::thread::spawn(move || {
+        Command::new("wpctl").args(args).status().ok();
+        super::audio_changed();
+    });
 }
 
 impl Render for Bar {
@@ -391,7 +394,7 @@ impl Render for Bar {
         } else {
             glyph::BLUETOOTH_OFF
         };
-        let volume = if s.muted {
+        let volume = if state.muted {
             glyph::VOLUME_OFF
         } else {
             glyph::VOLUME

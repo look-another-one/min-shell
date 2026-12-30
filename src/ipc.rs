@@ -9,6 +9,7 @@ use std::{
     path::PathBuf,
     rc::Rc,
     sync::Arc,
+    time::Duration,
 };
 
 fn socket() -> PathBuf {
@@ -58,7 +59,12 @@ pub fn serve(cx: &mut App, listener: UnixListener) {
             let request = cx
                 .background_spawn(async move {
                     let mut command = String::new();
-                    l.accept()?.0.read_to_string(&mut command)?;
+                    let (stream, _) = l.accept()?;
+                    // a stuck or noisy client must not stall or end the accept loop
+                    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+                    if stream.take(64).read_to_string(&mut command).is_err() {
+                        command.clear();
+                    }
                     io::Result::Ok(command)
                 })
                 .await;

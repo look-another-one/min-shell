@@ -130,9 +130,15 @@ impl Draft {
         self.width * 3.5
     }
 
-    /// Draws the mark. `base` is the frozen frame (BGRA), which Pixelate reads.
+    /// Draws the mark. `base` is the frozen frame (BGRA) and `under` the marks
+    /// already on it, as `export` takes them; Pixelate reads both.
     /// None for a mark too small to show.
-    pub fn rasterize(&self, base: &[u8], frame: (u32, u32)) -> Option<Bitmap> {
+    pub fn rasterize<'a>(
+        &self,
+        base: &[u8],
+        frame: (u32, u32),
+        under: impl Iterator<Item = (u32, u32, &'a [u8], u32)>,
+    ) -> Option<Bitmap> {
         let first = *self.points.first()?;
         let last = *self.points.last()?;
         // a single click is a dot or a number, but not a line or a box
@@ -162,11 +168,12 @@ impl Draft {
 
         if self.tool == Tool::Pixelate {
             let block = (self.width * 3.).max(8.) as u32;
-            return Some(Bitmap {
-                x,
-                y,
-                image: pixelate(base, frame.0, (x, y, w, h), block)?,
-            });
+            // blur what is visible, not the bare frame beneath the earlier marks
+            let seen = export(base, frame.0, (x, y, w, h), under)?;
+            let mut image = pixelate(seen.as_raw(), w, (0, 0, w, h), block)?;
+            // export gives RGBA, marks are BGRA
+            image.pixels_mut().for_each(|p| p.0.swap(0, 2));
+            return Some(Bitmap { x, y, image });
         }
 
         let mut map = Pixmap::new(w, h)?;
@@ -419,6 +426,23 @@ mod tests {
         assert_eq!(snap_square((0., 0.), (10., -4.)), (10., -10.));
         let (x, y) = snap_angle((0., 0.), (100., 3.));
         assert!(x > 99. && y.abs() < 0.01);
+    }
+
+    #[test]
+    fn pixelate_reads_the_marks_below() {
+        // a blue frame fully covered by a red box
+        let base = [255, 0, 0, 255].repeat(16);
+        let red = [0, 0, 255, 255].repeat(16);
+        let draft = Draft {
+            tool: Tool::Pixelate,
+            color: 0,
+            width: 1.,
+            number: 1,
+            points: vec![(0., 0.), (4., 4.)],
+        };
+        let under = [(0, 0, &red[..], 4)].into_iter();
+        let out = draft.rasterize(&base, (4, 4), under).unwrap();
+        assert_eq!(out.image.into_raw(), red);
     }
 
     #[test]

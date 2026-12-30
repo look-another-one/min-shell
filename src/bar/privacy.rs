@@ -29,6 +29,7 @@ struct Node {
     internal: bool,
     /// Reported by PipeWire in `info.params.Props[].mute`.
     muted: bool,
+    stopped: bool,
 }
 
 #[derive(Default)]
@@ -62,6 +63,7 @@ fn node(props: &Value) -> Node {
                 .iter()
                 .any(|k| truthy(&props[*k])),
         muted: false,
+        stopped: false,
     }
 }
 
@@ -85,6 +87,10 @@ impl Graph {
                     entry.class = updated.class;
                     entry.screencast = updated.screencast;
                     entry.internal = updated.internal;
+                }
+                // an idle or suspended stream moves no audio, even while linked
+                if let Some(state) = info["state"].as_str() {
+                    entry.stopped = matches!(state, "idle" | "suspended");
                 }
                 if let Some(m) = muted(&info["params"]) {
                     entry.muted = m;
@@ -115,7 +121,7 @@ impl Graph {
                 continue;
             }
             match consumer.class.as_str() {
-                "Stream/Input/Audio" if !consumer.internal => {
+                "Stream/Input/Audio" if !consumer.internal && !consumer.stopped => {
                     p.mic = true;
                     if !source.muted {
                         mic_unmuted = true;
@@ -184,6 +190,18 @@ mod tests {
         g.apply(&json!({"id": 3, "type": "PipeWire:Interface:Link",
             "info": {"output-node-id": 1, "input-node-id": 2}}));
         g
+    }
+
+    #[test]
+    fn suspended_stream_does_not_light_the_microphone() {
+        let mut g = graph(
+            json!({"media.class": "Audio/Source"}),
+            json!({"media.class": "Stream/Input/Audio"}),
+        );
+        g.apply(&json!({"id": 2, "type": "PipeWire:Interface:Node", "info": {"state": "suspended"}}));
+        assert!(!g.privacy().mic);
+        g.apply(&json!({"id": 2, "type": "PipeWire:Interface:Node", "info": {"state": "running"}}));
+        assert!(g.privacy().mic);
     }
 
     #[test]

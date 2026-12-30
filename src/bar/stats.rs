@@ -1,12 +1,14 @@
 //! Clock and system readings, sampled once a second.
 
 use super::Msg;
+use crate::supervise;
 use futures::channel::mpsc::UnboundedSender;
 use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    thread,
+    sync::OnceLock,
+    thread::{self, Thread},
     time::Duration,
 };
 
@@ -23,7 +25,6 @@ pub struct Stats {
     pub ethernet: bool,
     pub bluetooth: bool,
     pub bluetooth_connected: bool,
-    pub muted: bool,
     /// A program holds a video device directly, bypassing PipeWire.
     pub camera: bool,
 }
@@ -179,14 +180,40 @@ fn camera_open() -> bool {
     })
 }
 
+static AUDIO: OnceLock<Thread> = OnceLock::new();
+
+/// Makes the speaker icon update now instead of at the next poll.
+pub fn audio_changed() {
+    if let Some(watcher) = AUDIO.get() {
+        watcher.unpark();
+    }
+}
+
+/// Speaker mute, on its own thread so it can be woken without resampling the rest.
+fn spawn_mute(tx: UnboundedSender<Msg>) {
+    supervise::spawn("speaker mute", move || {
+        AUDIO.get_or_init(thread::current);
+        while tx.unbounded_send(Msg::Muted(muted())).is_ok() {
+            // sleeps until the audio watcher or a bar click calls audio_changed
+            thread::park();
+        }
+        Ok(())
+    });
+}
+
 pub fn spawn(tx: UnboundedSender<Msg>) {
-    thread::spawn(move || {
+    spawn_mute(tx.clone());
+    supervise::spawn("stats", move || {
         let sensor = cpu_sensor();
         let mut last = cpu_times().unwrap_or_default();
         let mut stats = Stats::default();
         let mut held = false;
         for tick in 0u64.. {
             (stats.time, stats.date) = clock();
+            // small sysfs reads, worth doing every second
+            (stats.wifi, stats.ethernet) = network();
+            stats.bluetooth = bluetooth();
+            stats.bluetooth_connected = bluetooth_connected();
             // cheap, but no need to jitter every second
             if tick % 2 == 0 {
                 let now = cpu_times().unwrap_or(last);
@@ -199,10 +226,6 @@ pub fn spawn(tx: UnboundedSender<Msg>) {
                     .and_then(|p| read(p)?.parse::<u32>().ok())
                     .map(|milli| milli / 1000);
                 stats.battery = battery();
-                (stats.wifi, stats.ethernet) = network();
-                stats.bluetooth = bluetooth();
-                stats.bluetooth_connected = bluetooth_connected();
-                stats.muted = muted();
                 // two samples in a row, so a quick capability probe does not show
                 let open = camera_open();
                 stats.camera = open && held;
@@ -213,5 +236,6 @@ pub fn spawn(tx: UnboundedSender<Msg>) {
             }
             thread::sleep(Duration::from_secs(1));
         }
+        Ok(())
     });
 }

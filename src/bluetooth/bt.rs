@@ -291,14 +291,14 @@ pub fn pair(device: &str) -> Res<()> {
     let manager = proxy("/org/bluez", "org.bluez.AgentManager1")?;
     // "already registered" after an earlier failure is fine
     let _ = manager.call_method("RegisterAgent", &(&agent, "DisplayYesNo"));
-    manager
+    // no early return between register and unregister
+    let paired = manager
         .call_method("RequestDefaultAgent", &(&agent,))
-        .map_err(err)?;
-
-    let paired = call(device, DEVICE, "Pair");
+        .map_err(err)
+        .and_then(|_| call(device, DEVICE, "Pair"));
     let _ = manager.call_method("UnregisterAgent", &(&agent,));
     paired?;
 
     set_trusted(device, true)?;
-    connect(device)
+    connect(device).map_err(|e| format!("Paired, but could not connect: {e}").into())
 }

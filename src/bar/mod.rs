@@ -8,6 +8,8 @@ mod stats;
 mod tray;
 mod view;
 
+pub use stats::audio_changed;
+
 use futures::{StreamExt, channel::mpsc};
 use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
 use gpui::{prelude::*, *};
@@ -18,6 +20,7 @@ pub enum Msg {
     Monitors(Vec<mango::Monitor>),
     Clients(Vec<mango::Client>),
     Stats(stats::Stats),
+    Muted(bool),
     Tray(Vec<tray::Item>),
     Privacy(privacy::Privacy),
 }
@@ -28,6 +31,7 @@ pub struct State {
     pub monitors: Vec<mango::Monitor>,
     pub clients: Vec<mango::Client>,
     pub stats: stats::Stats,
+    pub muted: bool,
     pub tray: Vec<tray::Item>,
     pub privacy: privacy::Privacy,
     /// The open tray menu and the item it belongs to.
@@ -54,6 +58,7 @@ pub fn start(cx: &mut App) {
                         Msg::Monitors(m) => replace(&mut s.monitors, m),
                         Msg::Clients(c) => replace(&mut s.clients, c),
                         Msg::Stats(v) => replace(&mut s.stats, v),
+                        Msg::Muted(m) => replace(&mut s.muted, m),
                         Msg::Privacy(p) => replace(&mut s.privacy, p),
                         Msg::Tray(items) => {
                             // free the textures of icons that are gone

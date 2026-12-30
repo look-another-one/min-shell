@@ -41,6 +41,14 @@ struct Mark {
     number: bool,
 }
 
+/// Finished marks as (left, top, BGRA pixels, width), oldest first.
+fn layers(marks: &[Mark]) -> impl Iterator<Item = (u32, u32, &[u8], u32)> {
+    marks.iter().filter_map(|m| {
+        let width = m.image.size(0).width.0 as u32;
+        Some((m.x, m.y, m.image.as_bytes(0)?, width))
+    })
+}
+
 /// The state after a region was chosen.
 struct Edit {
     /// The selection in window pixels and in the frame's pixels.
@@ -274,7 +282,7 @@ impl Overlay {
         let new = self
             .image
             .as_bytes(0)
-            .and_then(|base| draft.rasterize(base, frame))
+            .and_then(|base| draft.rasterize(base, frame, layers(&edit.marks)))
             .map(|b| Mark {
                 x: b.x,
                 y: b.y,
@@ -291,10 +299,7 @@ impl Overlay {
         let Some(edit) = &self.edit else {
             return;
         };
-        let marks = edit.marks.iter().filter_map(|m| {
-            let width = m.image.size(0).width.0 as u32;
-            Some((m.x, m.y, m.image.as_bytes(0)?, width))
-        });
+        let marks = layers(&edit.marks);
         let shot = self
             .image
             .as_bytes(0)
