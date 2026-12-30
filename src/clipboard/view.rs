@@ -11,6 +11,7 @@ const TEXT: u32 = 0xe8eaea;
 const MUTED: u32 = 0x8c9496;
 const SEL: u32 = 0x28362a;
 const ACCENT: u32 = 0xb5e08a;
+const PREVIEW_LIMIT: usize = 20_000;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Confirm {
@@ -27,6 +28,7 @@ pub struct History {
     confirm: Confirm,
     searching: bool,
     scroll: ScrollHandle,
+    preview_scroll: ScrollHandle,
     focus: FocusHandle,
 }
 
@@ -77,6 +79,10 @@ impl History {
         }
     }
 
+    fn reset_preview(&self) {
+        self.preview_scroll.set_offset(point(px(0.), px(0.)));
+    }
+
     fn clear_now(&mut self) {
         match store::open() {
             Ok(db) => store::clear(&db),
@@ -85,6 +91,7 @@ impl History {
         self.items.clear();
         self.selected = 0;
         self.scroll.scroll_to_item(0);
+        self.reset_preview();
     }
 
     fn delete_now(&mut self, id: i64) {
@@ -96,22 +103,28 @@ impl History {
         let last = self.visible().len().saturating_sub(1);
         self.selected = self.selected.min(last);
         self.scroll.scroll_to_item(self.selected);
+        self.reset_preview();
     }
 
     fn step(&mut self, down: bool) {
         let last = self.visible().len().saturating_sub(1);
-        self.selected = if down {
+        let next = if down {
             (self.selected + 1).min(last)
         } else {
             self.selected.saturating_sub(1)
         };
-        self.scroll.scroll_to_item(self.selected);
+        if next != self.selected {
+            self.selected = next;
+            self.scroll.scroll_to_item(self.selected);
+            self.reset_preview();
+        }
     }
 
     fn tab(&mut self, by: usize) {
         self.filter = (self.filter + by) % 3;
         self.selected = 0;
         self.scroll.scroll_to_item(0);
+        self.reset_preview();
     }
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -128,6 +141,7 @@ impl History {
                     self.query.clear();
                     self.selected = 0;
                     self.scroll.scroll_to_item(0);
+                    self.reset_preview();
                 }
                 "enter" => self.copy(window),
                 "down" => self.step(true),
@@ -136,12 +150,14 @@ impl History {
                 "backspace" => {
                     self.query.pop();
                     self.selected = 0;
-                    self.scroll.scroll_to_item(0)
+                    self.scroll.scroll_to_item(0);
+                    self.reset_preview();
                 }
                 "u" if ctrl => {
                     self.query.clear();
                     self.selected = 0;
-                    self.scroll.scroll_to_item(0)
+                    self.scroll.scroll_to_item(0);
+                    self.reset_preview();
                 }
                 _ if !ctrl && !k.modifiers.alt && !k.modifiers.platform => {
                     if let Some(c) = k
@@ -152,6 +168,7 @@ impl History {
                         self.query.push_str(c);
                         self.selected = 0;
                         self.scroll.scroll_to_item(0);
+                        self.reset_preview();
                     }
                 }
                 _ => {}
@@ -236,6 +253,7 @@ impl Render for History {
                         s.filter = n;
                         s.selected = 0;
                         s.scroll.scroll_to_item(0);
+                        s.reset_preview();
                         cx.notify();
                     }))
             });
@@ -296,8 +314,11 @@ impl Render for History {
                         .child(age(item.time)),
                 )
                 .on_click(cx.listener(move |s, e: &ClickEvent, window, cx| {
-                    s.selected = n;
-                    s.scroll.scroll_to_item(n);
+                    if s.selected != n {
+                        s.selected = n;
+                        s.scroll.scroll_to_item(n);
+                        s.reset_preview();
+                    }
                     if e.click_count() > 1 {
                         s.copy(window)
                     }
@@ -410,7 +431,7 @@ impl Render for History {
         let well = div()
             .flex_1()
             .min_h_0()
-            .overflow_hidden()
+            .min_w_0()
             .bg(rgb(WELL))
             .border_1()
             .border_color(rgb(LINE))
@@ -421,14 +442,26 @@ impl Render for History {
                     let path = store::image_path(&item.body);
                     let kb = std::fs::metadata(&path).map_or(0, |m| m.len() / 1024);
                     (
-                        well.child(img(path).size_full().object_fit(ObjectFit::Contain)),
+                        well.overflow_hidden()
+                            .child(img(path).size_full().object_fit(ObjectFit::Contain))
+                            .into_any_element(),
                         format!("{} · {kb} KB", item.mime),
                     )
                 } else {
-                    let shown: String = item.body.chars().take(3000).collect();
+                    let total = item.body.chars().count();
+                    let shown: String = item.body.chars().take(PREVIEW_LIMIT).collect();
+                    let info = if total > PREVIEW_LIMIT {
+                        format!("Plain text · {total} characters (showing first {PREVIEW_LIMIT})")
+                    } else {
+                        format!("Plain text · {total} characters")
+                    };
                     (
-                        well.child(shown),
-                        format!("Plain text · {} characters", item.body.chars().count()),
+                        well.id("preview")
+                            .overflow_y_scroll()
+                            .track_scroll(&self.preview_scroll)
+                            .child(shown)
+                            .into_any_element(),
+                        info,
                     )
                 };
                 right
@@ -547,6 +580,7 @@ pub fn open_window(cx: &mut App) -> Task<Result<WindowHandle<History>>> {
                 confirm: Confirm::None,
                 searching: false,
                 scroll: ScrollHandle::new(),
+                preview_scroll: ScrollHandle::new(),
                 focus,
             }
         })
