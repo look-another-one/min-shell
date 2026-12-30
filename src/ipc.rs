@@ -1,6 +1,6 @@
 //! The daemon owns every window; other invocations ask for one over a socket.
 
-use crate::{bluetooth, clipboard, launcher, network, notifications, screenshot, screentime};
+use crate::{bluetooth, clipboard, launcher, network, notifications, screenshot};
 use gpui::{AnyWindowHandle, App, AppContext};
 use std::{
     cell::RefCell,
@@ -114,7 +114,6 @@ pub fn serve(cx: &mut App, listener: UnixListener) {
                 "clip" => one(cx.update(clipboard::open).await),
                 "net" => one(cx.update(network::open).await),
                 "bt" => one(cx.update(bluetooth::open).await),
-                "time" => one(cx.update(screentime::open).await),
                 _ => continue,
             };
             match windows {

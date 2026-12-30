@@ -3,18 +3,18 @@
 
 use gpui::{prelude::*, *};
 
-/// Nerd Font glyphs (Font Awesome range).
+/// SVG asset paths, served by `crate::assets`.
 pub mod icon {
-    pub const VOLUME: &str = "\u{f028}";
-    pub const VOLUME_OFF: &str = "\u{f026}";
-    pub const BRIGHTNESS: &str = "\u{f185}";
-    pub const MIC: &str = "\u{f130}";
-    pub const MIC_OFF: &str = "\u{f131}";
-    pub const LEAF: &str = "\u{f06c}";
-    pub const SCALE: &str = "\u{f24e}";
-    pub const BOLT: &str = "\u{f0e7}";
-    pub const PLUG: &str = "\u{f1e6}";
-    pub const BATTERY: &str = "\u{f240}";
+    pub const VOLUME: &str = "icons/volume-high.svg";
+    pub const VOLUME_OFF: &str = "icons/volume-off.svg";
+    pub const BRIGHTNESS: &str = "icons/brightness-6.svg";
+    pub const MIC: &str = "icons/microphone.svg";
+    pub const MIC_OFF: &str = "icons/microphone-off.svg";
+    pub const LEAF: &str = "icons/leaf.svg";
+    pub const SCALE: &str = "icons/scale-balance.svg";
+    pub const BOLT: &str = "icons/flash.svg";
+    pub const PLUG: &str = "icons/power-plug.svg";
+    pub const BATTERY: &str = "icons/battery.svg";
 }
 
 const BG: u32 = 0x171c1e;
@@ -25,7 +25,6 @@ const GREEN: u32 = 0xc4f494;
 const TRACK: u32 = 0x252d30;
 
 const FONT: &str = "JetBrains Mono";
-const NERD: &str = "JetBrainsMono Nerd Font";
 
 pub const LEVEL: (f32, f32) = (316., 84.);
 pub const COMPACT: (f32, f32) = (176., 60.);
@@ -65,10 +64,12 @@ fn glyph_slot(glyph: &'static str, side: f32, on: bool) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .font_family(NERD)
-        .text_size(px(side * 2. / 3.))
-        .text_color(rgb(if on { GREEN } else { SOFT }))
-        .child(glyph)
+        .child(
+            svg()
+                .path(glyph)
+                .size(px(side * 2. / 3.))
+                .text_color(rgb(if on { GREEN } else { SOFT })),
+        )
 }
 
 fn frame() -> Div {

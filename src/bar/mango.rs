@@ -73,7 +73,7 @@ fn clients(v: &Value, icons: &mut Icons) -> Vec<Client> {
             let appid = text(&c["appid"]);
             Client {
                 id: c["id"].as_u64().unwrap_or(0),
-                icon: icons.get(&appid),
+                icon: icons.get(&appid, c["pid"].as_u64().map(|p| p as u32)),
                 appid,
                 monitor: text(&c["monitor"]),
                 tags: array(&c["tags"]).iter().filter_map(Value::as_u64).collect(),

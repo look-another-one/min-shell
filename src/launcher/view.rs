@@ -30,14 +30,18 @@ impl Launcher {
                 )
                 .child(
                     div()
-                        .size(px(30.))
+                        .size(px(34.))
                         .flex_shrink_0()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(if on { rgb(0x354638) } else { rgb(0x252c30) })
-                        .when(is_calc, |d| d.text_color(rgb(0xa7d98c)).child("="))
-                        .children(icon.map(|p| img(p).size(px(22.)))),
+                        // only the calculator's "=" gets a tile; app icons stand on their own
+                        .when(is_calc, |d| {
+                            d.bg(if on { rgb(0x354638) } else { rgb(0x252c30) })
+                                .text_color(rgb(0xa7d98c))
+                                .child("=")
+                        })
+                        .children(icon.map(|p| img(p).size(px(32.)))),
                 )
                 .child(
                     div().flex_1().min_w_0().child(

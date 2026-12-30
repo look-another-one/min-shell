@@ -22,27 +22,26 @@ const URGENT: u32 = 0xf2a27a;
 const RED: u32 = 0xf28b82;
 
 const FONT: &str = "JetBrains Mono";
-const NERD: &str = "JetBrainsMono Nerd Font";
 
-/// Nerd Font glyphs (Material Design range).
+/// SVG asset paths, served by `crate::assets`.
 mod glyph {
-    pub const CPU: &str = "\u{f061a}";
-    pub const RAM: &str = "\u{f035b}";
-    pub const TEMP: &str = "\u{f050f}";
-    pub const BATTERY: &str = "\u{f0079}";
-    pub const CHARGING: &str = "\u{f0084}";
-    pub const WIFI: &str = "\u{f05a9}";
-    pub const WIFI_OFF: &str = "\u{f05aa}";
-    pub const ETHERNET: &str = "\u{f0200}";
-    pub const BLUETOOTH: &str = "\u{f00af}";
-    pub const BLUETOOTH_OFF: &str = "\u{f00b2}";
-    pub const VOLUME: &str = "\u{f057e}";
-    pub const VOLUME_OFF: &str = "\u{f0581}";
-    pub const OVERVIEW: &str = "\u{f11d9}";
-    pub const MIC: &str = "\u{f036c}";
-    pub const MIC_OFF: &str = "\u{f036d}";
-    pub const CAMERA: &str = "\u{f0567}";
-    pub const SCREEN_SHARE: &str = "\u{f0483}";
+    pub const CPU: &str = "icons/cpu-64-bit.svg";
+    pub const RAM: &str = "icons/memory.svg";
+    pub const TEMP: &str = "icons/thermometer.svg";
+    pub const BATTERY: &str = "icons/battery.svg";
+    pub const CHARGING: &str = "icons/battery-charging.svg";
+    pub const WIFI: &str = "icons/wifi.svg";
+    pub const WIFI_OFF: &str = "icons/wifi-off.svg";
+    pub const ETHERNET: &str = "icons/ethernet.svg";
+    pub const BLUETOOTH: &str = "icons/bluetooth.svg";
+    pub const BLUETOOTH_OFF: &str = "icons/bluetooth-off.svg";
+    pub const VOLUME: &str = "icons/volume-high.svg";
+    pub const VOLUME_OFF: &str = "icons/volume-off.svg";
+    pub const OVERVIEW: &str = "icons/view-grid.svg";
+    pub const MIC: &str = "icons/microphone.svg";
+    pub const MIC_OFF: &str = "icons/microphone-off.svg";
+    pub const CAMERA: &str = "icons/video.svg";
+    pub const SCREEN_SHARE: &str = "icons/monitor-share.svg";
 }
 
 /// Power saver -> balanced -> performance, then round again.
@@ -161,10 +160,7 @@ fn chip() -> Div {
 fn icon(glyph: &'static str, color: u32) -> Div {
     div()
         .flex_none()
-        .font_family(NERD)
-        .text_size(px(15.))
-        .text_color(rgb(color))
-        .child(glyph)
+        .child(svg().path(glyph).size(px(16.)).text_color(rgb(color)))
 }
 
 fn reading(glyph: &'static str, color: u32, value: String) -> Div {

@@ -1,3 +1,4 @@
+mod assets;
 mod bar;
 mod bluetooth;
 mod clipboard;
@@ -7,10 +8,9 @@ mod network;
 mod notifications;
 mod osd;
 mod screenshot;
-mod screentime;
 mod supervise;
 
-const USAGE: &str = "usage: min-shell <daemon|launcher|clip|net|bt|shot|time|dnd|clear>
+const USAGE: &str = "usage: min-shell <daemon|launcher|clip|net|bt|shot|dnd|clear>
 
   daemon    bar, OSD, notifications and clipboard history (start once per session)
   launcher  open or close the app launcher (needs the daemon)
@@ -18,7 +18,6 @@ const USAGE: &str = "usage: min-shell <daemon|launcher|clip|net|bt|shot|time|dnd
   net       open or close the network manager (needs the daemon)
   bt        open or close the Bluetooth manager (needs the daemon)
   shot      screenshot and annotate a region of the frozen screen (needs the daemon)
-  time      open or close screen time per app (needs the daemon)
   dnd       turn Do Not Disturb on or off (needs the daemon)
   clear     delete the clipboard history";
 
@@ -26,7 +25,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["daemon"] => daemon(),
-        [window @ ("launcher" | "clip" | "net" | "bt" | "shot" | "time" | "dnd")] => ipc::send(window),
+        [window @ ("launcher" | "clip" | "net" | "bt" | "shot" | "dnd")] => ipc::send(window),
         ["clear"] => clipboard::clear(),
         _ => {
             eprintln!("{USAGE}");
@@ -46,10 +45,10 @@ fn daemon() {
         }
     };
     gpui_platform::application()
+        .with_assets(assets::Assets)
         .with_quit_mode(gpui::QuitMode::Explicit) // stay alive with no windows
         .run(move |cx| {
             clipboard::start();
-            screentime::start();
             ipc::serve(cx, listener);
             osd::start(cx);
             notifications::start(cx);

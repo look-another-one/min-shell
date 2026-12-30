@@ -17,8 +17,7 @@ const TILE_BORDER: u32 = 0x526b50;
 const HOVER: u32 = 0x364a39;
 
 const FONT: &str = "JetBrains Mono";
-const NERD: &str = "JetBrainsMono Nerd Font";
-const BELL: &str = "\u{f0f3}";
+const BELL: &str = "icons/bell.svg";
 
 pub const TOAST_W: f32 = 408.;
 pub const GAP: f32 = 8.;
@@ -122,11 +121,7 @@ fn toast(n: &Note, tx: &Tx, now: Instant) -> impl IntoElement + use<> {
                     .object_fit(ObjectFit::Cover),
             ),
             (None, Some(path)) => div().child(img(path.clone()).size(px(28.))),
-            (None, None) => div()
-                .font_family(NERD)
-                .text_size(px(18.))
-                .text_color(rgb(accent))
-                .child(BELL),
+            (None, None) => div().child(svg().path(BELL).size(px(20.)).text_color(rgb(accent))),
         });
 
     let mut words = div()
