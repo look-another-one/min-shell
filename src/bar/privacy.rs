@@ -15,6 +15,7 @@ use std::{
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Privacy {
     pub mic: bool,
+    pub mic_muted: bool,
     pub camera: bool,
     pub screen: bool,
 }
@@ -26,6 +27,8 @@ struct Node {
     screencast: bool,
     /// Filters, loopbacks, level meters and speaker monitors are not someone listening.
     internal: bool,
+    /// Reported by PipeWire in `info.params.Props[].mute`.
+    muted: bool,
 }
 
 #[derive(Default)]
@@ -40,6 +43,13 @@ fn truthy(v: &Value) -> bool {
     *v == true || *v == "true" || *v == "1"
 }
 
+fn muted(params: &Value) -> Option<bool> {
+    params["Props"]
+        .as_array()?
+        .iter()
+        .find_map(|p| p["mute"].as_bool())
+}
+
 fn node(props: &Value) -> Node {
     let screencast = ["media.name", "node.name"]
         .iter()
@@ -51,6 +61,7 @@ fn node(props: &Value) -> Node {
             || ["node.passive", "stream.capture.sink", "stream.monitor"]
                 .iter()
                 .any(|k| truthy(&props[*k])),
+        muted: false,
     }
 }
 
@@ -68,7 +79,16 @@ impl Graph {
         }
         match object["type"].as_str() {
             Some("PipeWire:Interface:Node") => {
-                self.nodes.insert(id, node(&info["props"]));
+                let entry = self.nodes.entry(id).or_default();
+                if info["props"].is_object() {
+                    let updated = node(&info["props"]);
+                    entry.class = updated.class;
+                    entry.screencast = updated.screencast;
+                    entry.internal = updated.internal;
+                }
+                if let Some(m) = muted(&info["params"]) {
+                    entry.muted = m;
+                }
             }
             Some("PipeWire:Interface:Link") => {
                 if let (Some(from), Some(to)) = (
@@ -84,6 +104,7 @@ impl Graph {
 
     fn privacy(&self) -> Privacy {
         let mut p = Privacy::default();
+        let mut mic_unmuted = false;
         for (from, to) in self.links.values() {
             let (Some(source), Some(consumer)) = (self.nodes.get(from), self.nodes.get(to)) else {
                 continue;
@@ -94,11 +115,17 @@ impl Graph {
                 continue;
             }
             match consumer.class.as_str() {
-                "Stream/Input/Audio" if !consumer.internal => p.mic = true,
+                "Stream/Input/Audio" if !consumer.internal => {
+                    p.mic = true;
+                    if !source.muted {
+                        mic_unmuted = true;
+                    }
+                }
                 "Stream/Input/Video" if source.class == "Video/Source" => p.camera = true,
                 _ => {}
             }
         }
+        p.mic_muted = p.mic && !mic_unmuted;
         p
     }
 }
@@ -168,6 +195,29 @@ mod tests {
         assert!(g.privacy().mic);
         g.apply(&json!({"id": 3, "info": null}));
         assert_eq!(g.privacy(), Privacy::default());
+    }
+
+    #[test]
+    fn muted_microphone_reports_muted() {
+        let mut g = graph(
+            json!({"media.class": "Audio/Source"}),
+            json!({"media.class": "Stream/Input/Audio"}),
+        );
+        assert!(g.privacy().mic && !g.privacy().mic_muted);
+        // params-only update keeps the node class while updating mute
+        g.apply(&json!({
+            "id": 1,
+            "type": "PipeWire:Interface:Node",
+            "info": {"params": {"Props": [{"mute": true}]}}
+        }));
+        assert!(g.privacy().mic && g.privacy().mic_muted);
+        // props-only update keeps the mute state
+        g.apply(&json!({
+            "id": 1,
+            "type": "PipeWire:Interface:Node",
+            "info": {"props": {"media.class": "Audio/Source"}}
+        }));
+        assert!(g.privacy().mic && g.privacy().mic_muted);
     }
 
     #[test]

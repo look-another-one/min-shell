@@ -40,6 +40,7 @@ mod glyph {
     pub const VOLUME_OFF: &str = "\u{f0581}";
     pub const OVERVIEW: &str = "\u{f11d9}";
     pub const MIC: &str = "\u{f036c}";
+    pub const MIC_OFF: &str = "\u{f036d}";
     pub const CAMERA: &str = "\u{f0567}";
     pub const SCREEN_SHARE: &str = "\u{f0483}";
 }
@@ -307,7 +308,15 @@ impl Render for Bar {
         // shown only while something is capturing
         let p = state.privacy;
         let capturing: Vec<Div> = [
-            (p.mic, glyph::MIC, URGENT),
+            (
+                p.mic,
+                if p.mic_muted {
+                    glyph::MIC_OFF
+                } else {
+                    glyph::MIC
+                },
+                if p.mic_muted { SOFT } else { URGENT },
+            ),
             (p.camera || s.camera, glyph::CAMERA, GREEN),
             (p.screen, glyph::SCREEN_SHARE, RED),
         ]
